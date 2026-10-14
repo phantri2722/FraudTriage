@@ -221,3 +221,11 @@ __marimo__/
 
 # Datasets
 datasets/
+
+# Generated model artifacts and local knowledge indexes
+artifacts/
+knowledge/index/
+
+# Frontend dependencies and build output
+node_modules/
+frontend/dist/
