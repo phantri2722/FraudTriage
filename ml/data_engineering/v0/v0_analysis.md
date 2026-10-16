@@ -70,6 +70,30 @@ Number of fraudulent transactions:
 | 22 | `merch_long` | Longitude of the merchant’s transaction location, in degrees. | `-82.048315` |
 | 23 | `is_fraud` | Target label: `1` = fraudulent transaction, `0` = legitimate transaction. | `0` |
 
+
+## Category meaning
+| Category | Meaning | Example |
+|---|---|---|
+| `shopping_pos` | General shopping in a physical store | Buying clothes at a mall |
+| `shopping_net` | General shopping online | Ordering clothes from a website |
+| `grocery_pos` | Grocery shopping in person | Paying at a supermarket checkout |
+| `grocery_net` | Grocery shopping online | Ordering groceries for delivery |
+| `misc_pos` | Other miscellaneous purchases in person | An uncategorized purchase at a shop |
+| `misc_net` | Other miscellaneous purchases online | An uncategorized online purchase |
+| `gas_transport` | Fuel and transportation expenses | Petrol or transportation fares |
+| `food_dining` | Prepared food and dining | Restaurants or cafés |
+| `entertainment` | Recreation and entertainment | Cinema tickets or games |
+| `health_fitness` | Health and fitness spending | Gym fees or fitness products |
+| `personal_care` | Personal grooming and care | Haircuts or cosmetics |
+| `home` | Home-related purchases | Furniture or household supplies |
+| `kids_pets` | Spending related to children and pets | Toys or pet food |
+| `travel` | Travel-related spending | Flights or hotel bookings |
+
+
+
+
+# CONCLUSIONS
+
 ## Ranking features
 
 | Rank | Column | Expected usefulness | Reason / best use | Example
@@ -87,9 +111,23 @@ Number of fraudulent transactions:
 | 14 | `zip` | Low | More detailed geography, but overlaps with coordinates and can encourage memorization. | Two ZIP codes might have different typical purchase amounts. That can add local context, but latitude and longitude already capture much of the geography. |
 | 15 | `city` | Low | Similar geographic information, with many categories and substantial redundancy. | A customer lives in a tourist destination where travel-related purchases are common. City may add context, but overlaps with other location fields. |
 | 16 | `gender` | Low | Limited direct connection to whether a particular transaction is fraudulent. Any usefulness may reflect simulated customer profiles. | Two otherwise identical transactions differ only in the cardholder’s gender. That alone gives little reason to judge one as more suspicious. |
-| 17 | `unix_time` | Low **additional value** | Mostly duplicates transaction time. The timestamp discrepancy found in this file also needs resolving before use. | A transaction date and its numeric timestamp both tell you it occurred at 10:30 p.m. Keeping both usually adds little new information. This dataset’s inconsistency needs checking first. |
+| 17 | `unix_time` | Low **additional value** | Mostly duplicates transaction time. | A transaction date and its numeric timestamp both tell you it occurred at 10:30 p.m. Keeping both usually adds little new information. This dataset’s inconsistency needs checking first. |
 | 18 | `street` | Very low | Mostly identifies a household; coordinates and card history provide more useful representations. | “561 Perry Cove” identifies an address, but the street name itself does not explain suspicious behavior. Coordinates are more useful for measuring distance. |
 | 19–20 | `first`, `last` | Very low | Names have no strong transaction-level fraud meaning and can encourage customer memorization. | Changing “Jennifer Banks” to “Sarah Wilson”, while keeping the transaction and history identical, should not meaningfully change the fraud assessment. |
 | 21 | `trans_num` | Negligible | A transaction identifier; useful for tracking records, generally unsuitable as a predictor. | An identifier such as 0b242abb... helps locate the transaction. Its characters do not tell you whether the purchase makes sense. |
 | 22 | `Unnamed: 0` | Drop | Saved row index. Any apparent predictive value could come from row ordering. | Should drop this column. |
 | 23 | `is_fraud` | **Target only** | The answer the model learns to predict. Including it as an input would leak the answer. | This is the target column. |
+
+
+## Analysis
+The clearest patterns are amount within category, time of day, and spending relative to a card’s history. Home-to-merchant distance shows very little separation.
+- **Category** provides useful context.
+- **Amount** becomes much more informative when interpreted within a category.
+- **Hour of day** has a striking association with fraud.
+- **Card history** adds useful context, particularly for amounts.
+- **Geographic distance** currently looks weak
+- Also, **unix_time** converts to 2012–2013, while the dataset reports calendar dates in 2019–2020.
+
+
+
+**READ `eda.ipynb` FOR MORE INFORMATION**
