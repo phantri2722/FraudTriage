@@ -40,9 +40,6 @@ flowchart LR
 | Retrieval | Hybrid search: BM25 + vector similarity, hợp nhất bằng RRF | Truy xuất playbook theo từ khóa và ngữ nghĩa, giữ nguồn từng đoạn |
 | Demo | Docker Compose | Chạy các thành phần cùng nhau |
 
-Đây là kiến trúc đích. Setup ban đầu chỉ tạo uv workspace, package backend, package ML
-và API liveness `/health`. Database, worker, frontend và các module nghiệp vụ sẽ được
-triển khai theo từng mốc; `/health` chưa chứng minh database hay model sẵn sàng.
 
 ## 3. Tổ chức source
 

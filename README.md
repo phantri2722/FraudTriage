@@ -1,155 +1,78 @@
 # FraudTriage
 
-Transaction Fraud Detection & Investigation Copilot hỗ trợ chuyên viên phát hiện,
-ưu tiên và điều tra giao dịch thẻ có dấu hiệu gian lận trong môi trường mô phỏng.
+ML integration: uses `feature/baseline-model`'s three inputs (`amt`, `category`,
+transaction hour), ordinal category encoding, and HistGradientBoosting pipeline.
+The deployed model is retrained by `ml/train.py`; Logistic Regression remains a
+comparison baseline. Low/Medium/High routing and the `/transactions` API are kept
+from `core-feature`. Two routing thresholds are chosen on validation data and
+versioned in the artifact. Retrain before starting the API: older artifacts use
+an incompatible feature version. The notebook's binary `baseline.joblib` is not
+a three-level routing artifact and cannot be used directly as `MODEL_PATH`.
 
-## Kiến trúc
+Bản thử nghiệm ML chấm điểm và phân luồng giao dịch từ dataset Sparkov, không gọi
+LLM và không lưu giao dịch vào database. Mỗi request được chấm điểm độc lập.
 
-Modular Monolith với Router → Service → Repository, worker tạo brief bất đồng bộ
-và pipeline ML offline. Retrieval cho copilot dùng hybrid search (BM25 + vector,
-hợp nhất bằng RRF). Xem [docs/architecture.md](docs/architecture.md) để biết cấu
-trúc đích, ranh giới module, luồng xử lý và phân công nhóm.
+## Chạy thử
 
-Hiện repo có uv workspace, package backend, package ML dùng chung, API scoring
-và simulator. Database, case workflow, worker và frontend chưa được triển khai.
-
-## Setup Python bằng uv
-
-Cài [uv](https://docs.astral.sh/uv/getting-started/installation/), rồi chạy tại root repo:
+Python 3.12, chạy tại root repo:
 
 ```powershell
-uv python install 3.12
 uv sync --locked
+uv run --locked python scripts/download_data.py
+uv run --locked python ml/train.py
+uv run --locked python scripts/demo.py
 ```
 
-Workspace gồm `backend` (`fraudtriage-backend`) và `ml` (`fraud-ml`), dùng chung
-`.venv` và `uv.lock`. Dependency nội bộ được cài editable, không cần chỉnh `PYTHONPATH`.
-Không cần activate môi trường khi dùng `uv run`.
+Dataset tải khoảng 202 MB nén. Bỏ bước tải nếu `datasets/fraudTrain.csv` và
+`datasets/fraudTest.csv` đã có; bỏ training nếu đã có `artifacts/model.joblib`.
+Dataset là [Sparkov/Kaggle](https://www.kaggle.com/datasets/kartik2112/fraud-detection)
+được tài liệu yêu cầu chỉ định.
 
-Chạy API:
+Demo gửi 1.000 giao dịch thật qua FastAPI TestClient, kiểm tra validation, scoring,
+routing và lỗi ML. Chỉ lưu báo cáo tổng hợp vào `reports/demo_run.json`, không lưu
+từng giao dịch. Training xuất artifact vào `artifacts/` và metrics đánh giá vào
+`reports/ml_metrics.json`.
+
+## API và simulator
 
 ```powershell
 uv run --locked --package fraudtriage-backend uvicorn app.main:app --reload
 ```
 
-- Liveness: <http://127.0.0.1:8000/health>
-- API docs: <http://127.0.0.1:8000/docs>
-
-Liveness chỉ xác nhận API process hoạt động, chưa kiểm tra database hoặc model.
-API loads `artifacts/baseline.joblib` at startup. Use the same environment as the
-saved baseline; startup fails if the artifact is missing or incompatible.
-
-Kiểm tra source và import package:
+Mở <http://127.0.0.1:8000/docs>. Terminal thứ hai:
 
 ```powershell
+uv run --locked python simulator/replay.py --limit 1000
+```
+
+- `POST /transactions`: nhận dữ liệu và trả score, risk, features, phiên bản và
+  `review_required`. Medium/High được đánh dấu cần review; chưa tạo case.
+- `GET /health`: API còn hoạt động.
+- `GET /ready`: model đã load thành công; không kiểm tra database.
+
+ML lỗi trả `processing: unscored`, `score: null`, `risk: null` và
+`review_required: true`. Không thay lỗi bằng Low Risk.
+Gửi lại ID vẫn chấm lại; chưa có idempotency, lịch sử, case workflow hoặc audit.
+Không tự cho phép/chặn thanh toán. API hiện chỉ phục vụ demo local, chưa có auth.
+
+Biến `MODEL_PATH` đổi đường dẫn artifact. Khởi động lại API sau khi training lại để
+nạp model mới. Chỉ dùng artifact do nhóm tạo.
+
+Nếu replay báo `unscored` hoặc model chưa sẵn sàng: xem `/ready` và terminal chạy
+API để biết lỗi load model. Dùng cùng môi trường `uv run --locked` cho training và
+API; sau training phải khởi động lại API. Đường dẫn model tương đối được tính từ
+root repo. Simulator mặc định kiểm tra readiness trước khi gửi giao dịch;
+`--allow-unscored` bỏ kiểm tra này để chủ động thử fallback khi ML không khả dụng.
+
+## Kiểm tra
+
+```powershell
+uv run --locked pytest -q -p no:cacheprovider
 uv run --locked ruff check .
-uv run --locked python -c "import app.main, fraud_ml; print('Workspace imports OK')"
 ```
 
-Chạy tests bằng `uv run --locked pytest`.
+Workspace gồm `backend` và `ml`, dùng chung `.venv` và `uv.lock`; backend phụ thuộc
+package `fraud-ml` qua workspace editable dependency.
 
-Cài công cụ notebook tùy chọn:
-
-```powershell
-uv sync --locked --group notebooks
-uv run --locked --group notebooks jupyter lab
-```
-
-Thêm dependency theo đúng package hoặc nhóm:
-
-```powershell
-uv add --package fraudtriage-backend ten-package
-uv add --package fraud-ml ten-package
-uv add --dev ten-package
-```
-
-Thay `ten-package` bằng tên dependency thực tế. Sau khi thay dependency, commit cả
-`pyproject.toml` liên quan và `uv.lock`. Không commit `.venv` hoặc `.env`.
-
-## Dataset
-
-Tải [Sparkov/Kaggle dataset](https://www.kaggle.com/datasets/kartik2112/fraud-detection),
-đặt `fraudTrain.csv` và `fraudTest.csv` trong `datasets/` tại root (đã được gitignore).
-Thống nhất protocol train/validation/test trước khi huấn luyện; tên file không thay thế
-cho protocol chung. Nhãn `is_fraud` chỉ dùng cho training/evaluation, không gửi vào
-scoring API hoặc LLM khi replay.
-
-## Transaction stream simulation
-
-From the repository root, using the existing virtual environment:
-
-```powershell
-.\venv\Scripts\python.exe simulator/replay.py
-```
-
-If you followed the uv setup above, use `.\.venv\Scripts\python.exe` instead
-of `.\venv\Scripts\python.exe` in these commands.
-
-This prints the first 20 test transactions in chronological order, waiting one
-second between events. Each event is a JSON line with `trans_num`,
-`trans_date_trans_time`, `amt`, and `category`. Original timestamps are preserved;
-transactions with the same timestamp keep their CSV order. Fraud labels stay in
-the source CSV for later evaluation. This script does not load or score the model.
-
-Change the count and delay:
-
-```powershell
-.\venv\Scripts\python.exe simulator/replay.py --limit 100 --interval 0.2
-```
-
-Use `--limit 0` to replay the full dataset, `--interval 0` to skip waiting, and
-`--csv path/to/file.csv` to use another CSV with the same event columns.
-Press Ctrl+C to stop. The script reads and sorts the selected CSV before replaying;
-the delay controls playback, not the original gaps between transactions.
-Status messages go to stderr, leaving stdout as JSON lines.
-
-Run the simulator check:
-
-```powershell
-.\venv\Scripts\python.exe -m pytest simulator -v
-```
-
-## Replay transactions through the baseline
-
-Use two terminals at the repository root. In terminal 1, start the API with the
-existing environment that was used to save the model:
-
-```powershell
-$env:PYTHONPATH = "$PWD\backend;$PWD\ml"
-.\venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-The `PYTHONPATH` setting makes local packages available in the existing `venv`.
-The uv workspace setup already installs those packages and does not need this
-setting. The API loads the saved pipeline once and uses its saved threshold, 0.3.
-Set `FRAUDTRIAGE_MODEL_PATH` to use another compatible local artifact.
-
-In terminal 2, send 20 transactions:
-
-```powershell
-.\venv\Scripts\python.exe simulator/replay.py --url http://127.0.0.1:8000/transactions/score --limit 20 --interval 1
-```
-
-Each output line contains the transaction ID, `status`, `fraud_score`, `threshold`,
-and `predicted_fraud`. The simulator waits for each response before sending the
-next transaction. `--interval` is the pause after a response, so model/network
-time also contributes to the replay duration. `--timeout` controls the HTTP
-timeout in seconds (default 10). An HTTP error or timeout stops replay with an
-error message; it does not silently skip transactions or retry them.
-
-`POST /transactions/score` accepts `trans_num`, `trans_date_trans_time`, `amt`,
-and `category`. Use a positive amount and the dataset's original timestamp
-without a timezone. The shared ML code extracts its hour. Unknown categories
-use the saved encoder's existing behavior. Extra fields, including `is_fraud`,
-are rejected with HTTP 422. Inference failure returns HTTP 503 and `unscored`,
-never a successful prediction with score zero.
-
-This endpoint returns predictions only. It does not persist transactions, enforce
-idempotency, or create cases. It has no authentication yet; the demo command binds
-to localhost. The existing terminal-only simulator still works without `--url`.
-
-Run the checks:
-
-```powershell
-.\venv\Scripts\python.exe -m pytest backend/tests ml/tests simulator -v
-```
+Xem [hướng dẫn và đánh giá kiến trúc](docs/core-demo.md),
+[kiến trúc đích](docs/architecture.md) và [tài liệu yêu cầu](docs/CHỦ%20ĐỀ%205.docx.md).

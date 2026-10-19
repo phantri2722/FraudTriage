@@ -356,17 +356,21 @@ version = "0.1.0"
 source = { editable = "ml" }
 dependencies = [
     { name = "joblib" },
+    { name = "numpy" },
     { name = "pandas" },
     { name = "pyyaml" },
     { name = "scikit-learn" },
+    { name = "threadpoolctl" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "joblib", specifier = ">=1.4,<2" },
+    { name = "numpy", specifier = ">=2,<3" },
     { name = "pandas", specifier = ">=2.2,<3" },
     { name = "pyyaml", specifier = ">=6,<7" },
     { name = "scikit-learn", specifier = ">=1.6,<2" },
+    { name = "threadpoolctl", specifier = ">=3.5,<4" },
 ]
 
 [[package]]

@@ -1,1 +1,1 @@
-"""Transaction validation and scoring."""
+"""Transaction intake and triage."""

@@ -1,35 +1,35 @@
-"""Coordinate baseline inference and the saved alert threshold."""
+"""Score one request without keeping transactions or results."""
 
 import logging
-import math
-
-import pandas as pd
-from ml.fraud_ml.predictor import BaselinePredictor
-
-from app.transactions.schemas import TransactionRequest, TransactionResponse
 
 logger = logging.getLogger(__name__)
 
 
-class ScoringError(Exception):
-    """The model could not produce a valid score."""
-
-
-def score_transaction(
-    transaction: TransactionRequest, predictor: BaselinePredictor
-) -> TransactionResponse:
+def process(predictor, transaction):
+    result = {
+        "id": transaction.transaction_id,
+        "processing": "unscored",
+        "score": None,
+        "risk": None,
+        "features": None,
+        "model_version": getattr(predictor, "version", None),
+        "routing_version": getattr(predictor, "routing_version", None),
+        "review_required": True,
+        "error": None,
+    }
     try:
-        inputs = pd.DataFrame([transaction.model_dump()])
-        score = float(predictor.predict_scores(inputs)[0])
-        if not math.isfinite(score) or not 0 <= score <= 1:
-            raise ValueError("The model returned an invalid score.")
-    except Exception as error:
-        logger.exception("Transaction scoring failed.")
-        raise ScoringError("The model could not score the transaction.") from error
-
-    return TransactionResponse(
-        trans_num=transaction.trans_num,
-        fraud_score=score,
-        threshold=predictor.threshold,
-        predicted_fraud=score >= predictor.threshold,
-    )
+        if predictor is None:
+            result["error"] = "ML_UNAVAILABLE: manual review required"
+            return result
+        score, risk, snapshot = predictor.score(transaction.model_dump(mode="json"))
+        result.update(
+            processing="scored",
+            score=score,
+            risk=risk,
+            features=snapshot,
+            review_required=risk in {"medium", "high"},
+        )
+    except Exception:
+        logger.exception("ML inference failed; returning unscored")
+        result["error"] = "ML_UNAVAILABLE: manual review required"
+    return result

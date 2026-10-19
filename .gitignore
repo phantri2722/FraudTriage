@@ -229,3 +229,4 @@ knowledge/index/
 # Frontend dependencies and build output
 node_modules/
 frontend/dist/
+reports/
