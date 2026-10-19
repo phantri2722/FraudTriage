@@ -1,19 +1,8 @@
 # Exploratory Data Analysis 
 
-## Overview
+**Train Dataset**: `fraudTrain`
 
-`fraudTrain` and `fraudTest` have the same number of features (23)
-
-`fraudTrain` contains 1296675 entries
-`fraudTest` contains 555719 entries
-
-For both datasets:
-- Non-null count = 0
-- Duplicated = 0
-
-Number of fraudulent transactions:
-- `fraudTrain` = 7506 (0.5789%)
-- `fraudTest` = 2145 (0.386%)
+**Valid Dataset**: `fraudValid`
 
 ### An example entry
 | **Feature** | Value |
@@ -70,30 +59,6 @@ Number of fraudulent transactions:
 | 22 | `merch_long` | Longitude of the merchant’s transaction location, in degrees. | `-82.048315` |
 | 23 | `is_fraud` | Target label: `1` = fraudulent transaction, `0` = legitimate transaction. | `0` |
 
-
-## Category meaning
-| Category | Meaning | Example |
-|---|---|---|
-| `shopping_pos` | General shopping in a physical store | Buying clothes at a mall |
-| `shopping_net` | General shopping online | Ordering clothes from a website |
-| `grocery_pos` | Grocery shopping in person | Paying at a supermarket checkout |
-| `grocery_net` | Grocery shopping online | Ordering groceries for delivery |
-| `misc_pos` | Other miscellaneous purchases in person | An uncategorized purchase at a shop |
-| `misc_net` | Other miscellaneous purchases online | An uncategorized online purchase |
-| `gas_transport` | Fuel and transportation expenses | Petrol or transportation fares |
-| `food_dining` | Prepared food and dining | Restaurants or cafés |
-| `entertainment` | Recreation and entertainment | Cinema tickets or games |
-| `health_fitness` | Health and fitness spending | Gym fees or fitness products |
-| `personal_care` | Personal grooming and care | Haircuts or cosmetics |
-| `home` | Home-related purchases | Furniture or household supplies |
-| `kids_pets` | Spending related to children and pets | Toys or pet food |
-| `travel` | Travel-related spending | Flights or hotel bookings |
-
-
-
-
-# CONCLUSIONS
-
 ## Ranking features
 
 | Rank | Column | Expected usefulness | Reason / best use | Example
@@ -117,17 +82,3 @@ Number of fraudulent transactions:
 | 21 | `trans_num` | Negligible | A transaction identifier; useful for tracking records, generally unsuitable as a predictor. | An identifier such as 0b242abb... helps locate the transaction. Its characters do not tell you whether the purchase makes sense. |
 | 22 | `Unnamed: 0` | Drop | Saved row index. Any apparent predictive value could come from row ordering. | Should drop this column. |
 | 23 | `is_fraud` | **Target only** | The answer the model learns to predict. Including it as an input would leak the answer. | This is the target column. |
-
-
-## Analysis
-The clearest patterns are amount within category, time of day, and spending relative to a card’s history. Home-to-merchant distance shows very little separation.
-- **Category** provides useful context.
-- **Amount** becomes much more informative when interpreted within a category.
-- **Hour of day** has a striking association with fraud.
-- **Card history** adds useful context, particularly for amounts.
-- **Geographic distance** currently looks weak
-- Also, **unix_time** converts to 2012–2013, while the dataset reports calendar dates in 2019–2020.
-
-
-
-**READ `eda.ipynb` FOR MORE INFORMATION**
