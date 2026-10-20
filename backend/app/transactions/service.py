@@ -4,7 +4,7 @@ import logging
 import math
 
 import pandas as pd
-from fraud_ml.predictor import BaselinePredictor
+from ml.fraud_ml.predictor import BaselinePredictor
 
 from app.transactions.schemas import TransactionRequest, TransactionResponse
 
