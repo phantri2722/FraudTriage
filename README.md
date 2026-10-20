@@ -71,3 +71,38 @@ Tải [Sparkov/Kaggle dataset](https://www.kaggle.com/datasets/kartik2112/fraud-
 Thống nhất protocol train/validation/test trước khi huấn luyện; tên file không thay thế
 cho protocol chung. Nhãn `is_fraud` chỉ dùng cho training/evaluation, không gửi vào
 scoring API hoặc LLM khi replay.
+
+## Transaction stream simulation
+
+From the repository root, using the existing virtual environment:
+
+```powershell
+.\venv\Scripts\python.exe simulator/replay.py
+```
+
+If you followed the uv setup above, use `.\.venv\Scripts\python.exe` instead
+of `.\venv\Scripts\python.exe` in these commands.
+
+This prints the first 20 test transactions in chronological order, waiting one
+second between events. Each event is a JSON line with `trans_num`,
+`trans_date_trans_time`, `amt`, and `category`. Original timestamps are preserved;
+transactions with the same timestamp keep their CSV order. Fraud labels stay in
+the source CSV for later evaluation. This script does not load or score the model.
+
+Change the count and delay:
+
+```powershell
+.\venv\Scripts\python.exe simulator/replay.py --limit 100 --interval 0.2
+```
+
+Use `--limit 0` to replay the full dataset, `--interval 0` to skip waiting, and
+`--csv path/to/file.csv` to use another CSV with the same event columns.
+Press Ctrl+C to stop. The script reads and sorts the selected CSV before replaying;
+the delay controls playback, not the original gaps between transactions.
+Status messages go to stderr, leaving stdout as JSON lines.
+
+Run the simulator check:
+
+```powershell
+.\venv\Scripts\python.exe -m unittest discover -s simulator -p "test_*.py"
+```
