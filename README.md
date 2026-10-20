@@ -10,8 +10,8 @@ và pipeline ML offline. Retrieval cho copilot dùng hybrid search (BM25 + vecto
 hợp nhất bằng RRF). Xem [docs/architecture.md](docs/architecture.md) để biết cấu
 trúc đích, ranh giới module, luồng xử lý và phân công nhóm.
 
-Hiện repo có uv workspace, package backend, package ML dùng chung và API liveness.
-Các module nghiệp vụ, database, worker và frontend chưa được triển khai.
+Hiện repo có uv workspace, package backend, package ML dùng chung, API scoring
+và simulator. Database, case workflow, worker và frontend chưa được triển khai.
 
 ## Setup Python bằng uv
 
@@ -36,6 +36,8 @@ uv run --locked --package fraudtriage-backend uvicorn app.main:app --reload
 - API docs: <http://127.0.0.1:8000/docs>
 
 Liveness chỉ xác nhận API process hoạt động, chưa kiểm tra database hoặc model.
+API loads `artifacts/baseline.joblib` at startup. Use the same environment as the
+saved baseline; startup fails if the artifact is missing or incompatible.
 
 Kiểm tra source và import package:
 
@@ -44,7 +46,7 @@ uv run --locked ruff check .
 uv run --locked python -c "import app.main, fraud_ml; print('Workspace imports OK')"
 ```
 
-Khi đã có tests, chạy `uv run --locked pytest`. Repo hiện chưa có test nghiệp vụ.
+Chạy tests bằng `uv run --locked pytest`.
 
 Cài công cụ notebook tùy chọn:
 
@@ -104,5 +106,50 @@ Status messages go to stderr, leaving stdout as JSON lines.
 Run the simulator check:
 
 ```powershell
-.\venv\Scripts\python.exe -m unittest discover -s simulator -p "test_*.py"
+.\venv\Scripts\python.exe -m pytest simulator -v
+```
+
+## Replay transactions through the baseline
+
+Use two terminals at the repository root. In terminal 1, start the API with the
+existing environment that was used to save the model:
+
+```powershell
+$env:PYTHONPATH = "$PWD\backend;$PWD\ml"
+.\venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+The `PYTHONPATH` setting makes local packages available in the existing `venv`.
+The uv workspace setup already installs those packages and does not need this
+setting. The API loads the saved pipeline once and uses its saved threshold, 0.3.
+Set `FRAUDTRIAGE_MODEL_PATH` to use another compatible local artifact.
+
+In terminal 2, send 20 transactions:
+
+```powershell
+.\venv\Scripts\python.exe simulator/replay.py --url http://127.0.0.1:8000/transactions/score --limit 20 --interval 1
+```
+
+Each output line contains the transaction ID, `status`, `fraud_score`, `threshold`,
+and `predicted_fraud`. The simulator waits for each response before sending the
+next transaction. `--interval` is the pause after a response, so model/network
+time also contributes to the replay duration. `--timeout` controls the HTTP
+timeout in seconds (default 10). An HTTP error or timeout stops replay with an
+error message; it does not silently skip transactions or retry them.
+
+`POST /transactions/score` accepts `trans_num`, `trans_date_trans_time`, `amt`,
+and `category`. Use a positive amount and the dataset's original timestamp
+without a timezone. The shared ML code extracts its hour. Unknown categories
+use the saved encoder's existing behavior. Extra fields, including `is_fraud`,
+are rejected with HTTP 422. Inference failure returns HTTP 503 and `unscored`,
+never a successful prediction with score zero.
+
+This endpoint returns predictions only. It does not persist transactions, enforce
+idempotency, or create cases. It has no authentication yet; the demo command binds
+to localhost. The existing terminal-only simulator still works without `--url`.
+
+Run the checks:
+
+```powershell
+.\venv\Scripts\python.exe -m pytest backend/tests ml/tests simulator -v
 ```

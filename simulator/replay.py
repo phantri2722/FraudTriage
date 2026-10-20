@@ -6,6 +6,9 @@ import math
 import sys
 import time
 from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
 import pandas as pd
 
@@ -38,8 +41,26 @@ def load_transactions(csv_path, limit):
     return transactions
 
 
-def replay(transactions, interval):
-    """Print the first event immediately, then wait between subsequent events."""
+def send_transaction(event, url, timeout):
+    """Send one transaction and wait for its prediction before continuing."""
+    request = Request(
+        url,
+        data=json.dumps(event, allow_nan=False).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            return json.load(response)
+    except HTTPError as error:
+        detail = error.read().decode("utf-8", errors="replace")
+        raise ValueError(f"Transaction {event['trans_num']}: HTTP {error.code}: {detail}") from error
+    except OSError as error:
+        raise OSError(f"Transaction {event['trans_num']}: request failed: {error}") from error
+
+
+def replay(transactions, interval, url=None, timeout=10):
+    """Print events or API predictions, waiting between transactions."""
     for index, transaction in enumerate(transactions.itertuples(index=False)):
         if index > 0:
             time.sleep(interval)
@@ -50,7 +71,8 @@ def replay(transactions, interval):
             "amt": transaction.amt,
             "category": transaction.category,
         }
-        print(json.dumps(event, allow_nan=False), flush=True)
+        result = send_transaction(event, url, timeout) if url else event
+        print(json.dumps(result, allow_nan=False), flush=True)
 
 
 def main():
@@ -63,11 +85,23 @@ def main():
         "--interval", type=float, default=1.0,
         help="Seconds between transactions (default: 1; 0 means no waiting).",
     )
+    parser.add_argument(
+        "--url", help="Scoring endpoint, for example http://127.0.0.1:8000/transactions/score."
+    )
+    parser.add_argument(
+        "--timeout", type=float, default=10, help="HTTP timeout in seconds (default: 10)."
+    )
     args = parser.parse_args()
     if args.limit < 0:
         parser.error("--limit must be zero or a positive integer.")
     if not math.isfinite(args.interval) or args.interval < 0:
         parser.error("--interval must be a finite, non-negative number.")
+    if not math.isfinite(args.timeout) or args.timeout <= 0:
+        parser.error("--timeout must be a finite, positive number.")
+    if args.url:
+        parsed_url = urlparse(args.url)
+        if parsed_url.scheme not in {"http", "https"} or not parsed_url.netloc:
+            parser.error("--url must be an HTTP or HTTPS URL.")
 
     try:
         transactions = load_transactions(args.csv, args.limit)
@@ -76,7 +110,7 @@ def main():
             f"waiting {args.interval:g} seconds between events.",
             file=sys.stderr,
         )
-        replay(transactions, args.interval)
+        replay(transactions, args.interval, args.url, args.timeout)
     except KeyboardInterrupt:
         print("\nReplay stopped.", file=sys.stderr)
         return 130
