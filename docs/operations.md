@@ -87,6 +87,9 @@ Model artifacts, `.env` và RabbitMQ cần chính sách backup riêng. Restart d
 | Backup case → database kiểm tra riêng | Restore thành công và đọc được records |
 | Gemini thực | Embedding 36 chunks; 21/21 brief của mẫu hoàn tất, citation IDs hợp lệ |
 | Prometheus | Bốn target owner APIs đều up |
+| Sau triển khai HGB được chọn bằng validation | 42 Python tests passed, 1 skipped; 2 browser tests passed |
+| Model mới, 200 giao dịch mới ở 20/s | Không lỗi; p95 client quan sát terminal khoảng 156 ms |
+| Simulator chạy trong Docker, 50 giao dịch mới | Không lỗi; p95 client quan sát terminal khoảng 150 ms |
 
 Các báo cáo đầy đủ nằm trong `reports/`, ảnh giao diện trong `artifacts/` và đều
 được gitignore. Số đo scoring lưu trong record lấy ngay trước commit; metric
@@ -101,3 +104,7 @@ HA, 200 giao dịch/s trong mười phút và dung lượng 90 ngày trong archi
 replication/backup, partition/archive theo dung lượng và thử tải dài trước khi
 cam kết các mục tiêu đó. Token Analyst/Lead hiện là danh tính demo theo vai trò;
 deployment nhiều người dùng cần identity provider cấp danh tính cá nhân.
+
+Dashboard dùng Docker DNS resolver cho upstream API, tự cập nhật địa chỉ khi
+container được thay trong rollout. Model worker yêu cầu artifact cùng checksum;
+phần so sánh ML và đánh đổi của model đã chọn nằm ở [ml-evaluation.md](ml-evaluation.md).

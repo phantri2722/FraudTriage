@@ -23,7 +23,7 @@ def main():
         run_consumer(factory, "ingestion", project_result)
     elif role == "scoring":
         # Fail startup rather than accepting work with a broken artifact.
-        predictor = Predictor(config.model_path)
+        predictor = Predictor(config.model_path, verify_checksum=True)
         route(0, predictor.thresholds)
         run_consumer(factory, "scoring", handler(predictor), failed)
     elif role == "cases":

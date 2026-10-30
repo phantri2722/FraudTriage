@@ -13,7 +13,7 @@ from fraud_ml.predictor import Predictor
 
 config = settings()
 _, factory = database(config.database_url)
-predictor = Predictor(config.model_path)
+predictor = Predictor(config.model_path, verify_checksum=True)
 connection, channel = connect()
 deadline = time.monotonic() + 20
 while time.monotonic() < deadline:

@@ -1,9 +1,13 @@
 # FraudTriage
 
-## Event-driven Docker deployment
+Hệ thống hỗ trợ điều tra giao dịch: **ingestion → RabbitMQ → ML scoring → case →
+Gemini copilot → dashboard chuyên viên**. API, consumer và outbox publisher chạy
+thành process/container riêng. PostgreSQL có database và credentials riêng cho
+từng owner. Hệ thống không tự chặn thanh toán hoặc thay quyết định của analyst.
 
-The new owner APIs and workers run with `app.event_api` and `app.worker`.
-`app.main` remains the original synchronous demo for baseline regression tests.
+## Chạy toàn bộ bằng Docker
+
+Giữ `GEMINI_API_KEY` sẵn có trong `.env`, chạy từ root repo:
 
 ```powershell
 uv run python deploy/configure.py
@@ -11,45 +15,113 @@ docker compose build
 docker compose run --rm download
 docker compose run --rm trainer
 docker compose up -d
+docker compose run --rm simulator
 ```
 
-Keep the existing `GEMINI_API_KEY` in `.env`. Configuration generates local DB,
-broker and bearer credentials without displaying or committing them. Ingestion
-on port 8000 accepts bearer `INGEST_API_KEY` and returns 202 + Location only after
-its transaction/outbox commits. GET the Location to poll scoring from its owner
-API. Duplicate IDs with changed content return 409. Each owner uses a separate
-PostgreSQL database and role. The local single-node Compose topology verifies
-functionality, not infrastructure HA. Do not delete volumes to restart services.
+Bỏ download nếu đã có `datasets/fraudTrain.csv` và `datasets/fraudTest.csv`. Bỏ
+trainer nếu đã có artifact tương thích cùng file checksum. `configure.py` giữ
+nguyên Gemini key và các giá trị đã có, tạo credentials còn thiếu và token scrape
+trong `deploy/local-secrets/`. `.env`, secrets, dataset và artifacts không commit.
+Sau khi kéo cập nhật có cấu hình mới, chạy lại configure trước Compose.
 
-Wire contracts: [contracts](contracts/README.md). API schema: `/docs`.
-Full [operations, monitoring, recovery and backup instructions](docs/operations.md).
-After pulling updates, rerun `deploy/configure.py` before Compose to populate
-distinct owner passwords. `docker compose run --rm simulator` replays through
-the Docker network; `--profile monitoring up -d prometheus` enables monitoring.
+| Thành phần | Địa chỉ |
+| --- | --- |
+| Dashboard | <http://localhost:8088> |
+| Ingestion API / OpenAPI | <http://localhost:8000/docs> |
+| Case API / OpenAPI | <http://localhost:8001/docs> |
+| RabbitMQ Management | <http://localhost:15672> |
+| Prometheus, khi bật profile monitoring | <http://localhost:9090> |
 
-Case API runs on `http://localhost:8001/docs`. Use `ANALYST_API_KEY` or
-`LEAD_API_KEY` as a bearer token. `GET /cases` supports page, page_size,
-priority, status and assignee filters. `POST /cases/{id}/actions` accepts
-`action`, `expected_version`, `reason`, and `outcome` when closing. Claim before
-editing; closing an escalated case requires the lead. Every change is audited
-atomically. Stale writes return 409. These local tokens identify one demo user
-per role; a production identity provider must supply individual user identities.
+Đăng nhập dashboard bằng `ANALYST_API_KEY` hoặc `LEAD_API_KEY` trong `.env`. Khóa
+chỉ lưu trong session storage của tab và không được nhúng vào frontend build.
+RabbitMQ dùng user `fraud` và `RABBITMQ_PASSWORD`. Có thể đổi cổng dashboard bằng
+`DASHBOARD_PORT`. Token theo vai trò hiện đại diện cho từng danh tính demo; triển
+khai nhiều người dùng cần identity provider cấp danh tính cá nhân.
 
-Replay uses 202 + polling and retries the same transaction ID safely:
-`uv run python simulator/replay.py --limit 200 --concurrency 4`.
-`reports/replay.json` measures acceptance-to-scoring latency separately from brief
-generation. Low risk produces no case; unscored produces an exception case.
+## API bất đồng bộ và workflow
 
-## Analyst dashboard
+- `POST /transactions`: bearer `INGEST_API_KEY` hoặc Lead; trả **202 + Location**
+  sau khi commit transaction/outbox. Cùng ID/payload trả record cũ, khác payload
+  trả 409. Dữ liệu sai hoặc có nhãn ground truth bị từ chối bằng 422.
+- `GET /transactions/{id}`: trạng thái accepted/scored/unscored và kết quả/version
+  khi có. Read model được cập nhật bằng sự kiện; reconciler sửa trạng thái chậm
+  qua scoring owner API. Lỗi lưu trữ/backlog trả 503, rate limit trả 429.
+- `GET /cases`: phân trang và lọc priority/status/assignee. High ưu tiên trước;
+  Low thông thường không tạo case, unscored vào hàng đợi ngoại lệ.
+- `GET /cases/{id}`: dữ liệu gốc, scoring, brief, phiên bản và audit.
+- `POST /cases/{id}/actions`: claim, note, request_info, escalate, close; cần
+  `expected_version` và lý do. Close cần outcome; case escalated chỉ Lead đóng.
+  Ghi workflow và audit trong cùng transaction; phiên bản cũ trả 409.
 
-Open `http://localhost:8088` after `docker compose up -d --build`. Sign in with
-`ANALYST_API_KEY` or `LEAD_API_KEY` from your local `.env`. The key stays in the
-current browser tab's session storage and is never built into frontend assets.
-The dashboard provides filtered/paginated queues, original transaction data,
-brief/checklist with source text, evidence limitations, case workflow and audit.
-The nginx container proxies owner APIs on the same origin. Refresh a selected
-case explicitly before submitting again after a version conflict; polling does
-not overwrite an analyst's open form.
+Dashboard hiển thị dữ kiện, nguồn brief và lịch sử; hồ sơ đang mở không bị polling
+ghi đè form. Đọc dữ liệu mới trước khi gửi lại sau xung đột. Quyết định analyst
+không tự động trở thành ground truth của ML.
+
+```powershell
+uv run python simulator/replay.py --limit 200 --concurrency 16 --rate 20 --id-prefix my-run-
+```
+
+Simulator dùng 202 + polling, retry hữu hạn cùng ID/payload. Dùng prefix mới cho
+phép đo tải mới; retry ID cũ lấy lại kết quả cũ. Báo cáo `reports/replay.json`
+tách latency scoring ghi ngay trước commit và latency client quan sát kết quả
+bền vững, gồm polling. Thời gian brief được đo riêng.
+
+## Gemini và knowledge base
+
+Mặc định dùng **gemini-3.5-flash-lite** cho brief và **gemini-embedding-001** cho
+embedding 768 chiều. Compose chạy migration, indexer rồi copilot worker độc lập;
+provider lỗi không chặn scoring hoặc review. Retry có backoff và DLQ; không có
+brief thành công giả để che lỗi.
+
+Bộ [playbook tự soạn](knowledge/playbook/README.md) gồm sáu tài liệu tiếng Việt,
+được chia đoạn theo mục và truy xuất bằng pgvector cosine + lexical search/RRF.
+Index có content hash và chỉ được kích hoạt sau khi build hoàn tất; khởi động lại
+dùng cache. Thay playbook/version thì chạy `docker compose run --rm indexer`.
+Thay model environment thì recreate worker. Đây là tài liệu mô phỏng cần thay bằng
+Common Knowledge Base của giảng viên khi nghiệm thu học phần.
+
+Evidence gửi Gemini chỉ có số tiền, category, thời gian nguồn và metadata scoring;
+không gửi transaction ID, tọa độ, danh tính hoặc ground truth. Brief giữ snapshot
+evidence, prompt/model/index version, chunk IDs và nội dung nguồn. Các kiểm tra
+schema, evidence path, số liệu và citation IDs không thay thế review ngữ nghĩa.
+
+## ML: so sánh và triển khai
+
+`ml/train.py` so sánh Logistic Regression, HGB gốc, HGB cấu hình khác và hai
+CatBoost với cùng amt/category/giờ giao dịch. Chia train/validation theo thời gian,
+chọn model bằng validation Average Precision rồi mới báo cáo test. Hai ngưỡng
+routing dựa trên validation; không điều chỉnh theo test hoặc thay từ LLM.
+
+Lần đo Docker đã chọn **hist_gradient_boosting_tuned**. Xem [bảng kết quả và các
+đánh đổi](docs/ml-evaluation.md). Default 150k train-source/30k test là subset;
+tăng `--train-rows`/`--test-rows` theo protocol được thống nhất. Không khẳng định
+một model luôn tốt nhất cho mọi dữ liệu fraud.
+
+Trainer xuất `artifacts/model.joblib` và `.sha256`; worker xác minh tính toàn vẹn
+trước khi deserialize. Chỉ nạp artifact do dự án tạo. Artifact cũ chưa có checksum
+cần train lại. Sau khi đổi artifact, restart scoring worker; kết quả đã lưu giữ
+model/routing version cũ. Artifact notebook `baseline.joblib` không phải artifact
+triage ba mức. Model và thresholds không được train trong request.
+
+```powershell
+docker compose run --rm trainer
+docker compose restart scoring-worker
+uv run python scripts/write_ml_summary.py
+```
+
+## Kiểm tra và vận hành
+
+```powershell
+uv sync --locked
+uv run ruff check .
+uv run pytest -q
+uv run python scripts/smoke.py
+uv run python scripts/check_briefs.py
+docker compose --profile monitoring up -d prometheus
+docker compose exec -T ingestion-publisher python deploy/queue_status.py
+```
+
+Frontend dùng npm/Vite; kiểm thử trình duyệt dùng stack Docker thực:
 
 ```powershell
 cd frontend
@@ -58,110 +130,22 @@ npx playwright install chromium
 npm test
 ```
 
-Browser tests exercise the live Docker APIs and Gemini, create an isolated test
-case and close it as inconclusive. They do not change existing analyst cases.
+Browser test tạo case riêng, nhận việc và kết thúc inconclusive, kiểm tra audit
+và trích dẫn. [Hướng dẫn vận hành](docs/operations.md) có backup/restore, fault
+tests và phạm vi số đo. Fault test dừng broker/DB/worker, chỉ chạy trên stack local
+cô lập. Restart không cần xóa volume. Compose một máy kiểm chứng chức năng;
+các mục tiêu HA, tải đỉnh và retention trong thiết kế cần nghiệm thu riêng.
 
-## Gemini copilot
+## Demo đồng bộ cũ
 
-Set `GEMINI_API_KEY` in the ignored `.env`; defaults are `gemini-3.5-flash-lite`
-and `gemini-embedding-001` (768 dimensions). `docker compose up -d` runs the
-owner migration, embeds the six original simulated playbooks and starts a
-separate copilot worker. Indexing is content-addressed and cached across restarts;
-changed content is activated atomically after a complete successful build.
-Run `docker compose run --rm indexer` after updating playbooks/version, then
-restart the copilot worker when changing model environment configuration.
-
-Brief status and content arrive at the case API by events. Every checklist cites
-retrieved chunk IDs; briefs retain evidence, prompt, model and index snapshots.
-Schema, citation, evidence-path and numeric checks reject unsupported output;
-semantic correctness still needs human review. Provider failure retries with
-backoff, then records `brief_status=failed`; scoring/review continue independently.
-Only transaction amount, category, source timestamp and scoring metadata reach
-Gemini, without transaction ID, identity, coordinates or ground truth labels.
-
-See [playbook provenance](knowledge/playbook/README.md). The authored demo corpus
-must be replaced by the lecturer's Common Knowledge Base for course evaluation.
-It is not an approved bank procedure. The retriever combines pgvector cosine
-search with PostgreSQL lexical search using RRF and limits repeated documents.
-
-Provider API references: [embeddings](https://ai.google.dev/api/embeddings),
-[structured output](https://ai.google.dev/gemini-api/docs/structured-output).
-
-## Original synchronous ML demo
-
-ML integration: uses `feature/baseline-model`'s three inputs (`amt`, `category`,
-transaction hour), ordinal category encoding, and HistGradientBoosting pipeline.
-The deployed model is retrained by `ml/train.py`; Logistic Regression remains a
-comparison baseline. Low/Medium/High routing and the `/transactions` API are kept
-from `core-feature`. Two routing thresholds are chosen on validation data and
-versioned in the artifact. Retrain before starting the API: older artifacts use
-an incompatible feature version. The notebook's binary `baseline.joblib` is not
-a three-level routing artifact and cannot be used directly as `MODEL_PATH`.
-
-Bản thử nghiệm ML chấm điểm và phân luồng giao dịch từ dataset Sparkov, không gọi
-LLM và không lưu giao dịch vào database. Mỗi request được chấm điểm độc lập.
-
-## Chạy thử
-
-Python 3.12, chạy tại root repo:
+`app.main` giữ demo local không database/LLM để kiểm tra hồi quy baseline:
 
 ```powershell
-uv sync --locked
-uv run --locked python scripts/download_data.py
-uv run --locked python ml/train.py
-uv run --locked python scripts/demo.py
+uv run python scripts/demo.py
 ```
 
-Dataset tải khoảng 202 MB nén. Bỏ bước tải nếu `datasets/fraudTrain.csv` và
-`datasets/fraudTest.csv` đã có; bỏ training nếu đã có `artifacts/model.joblib`.
-Dataset là [Sparkov/Kaggle](https://www.kaggle.com/datasets/kartik2112/fraud-detection)
-được tài liệu yêu cầu chỉ định.
+API này trả score ngay và không dùng với simulator bất đồng bộ mới. Entrypoint
+Docker của hệ thống đầy đủ là `app.event_api` và `app.worker`.
 
-Demo gửi 1.000 giao dịch thật qua FastAPI TestClient, kiểm tra validation, scoring,
-routing và lỗi ML. Chỉ lưu báo cáo tổng hợp vào `reports/demo_run.json`, không lưu
-từng giao dịch. Training xuất artifact vào `artifacts/` và metrics đánh giá vào
-`reports/ml_metrics.json`.
-
-## API và simulator
-
-```powershell
-uv run --locked --package fraudtriage-backend uvicorn app.main:app --reload
-```
-
-Mở <http://127.0.0.1:8000/docs>. Terminal thứ hai:
-
-```powershell
-uv run --locked python simulator/replay.py --limit 1000
-```
-
-- `POST /transactions`: nhận dữ liệu và trả score, risk, features, phiên bản và
-  `review_required`. Medium/High được đánh dấu cần review; chưa tạo case.
-- `GET /health`: API còn hoạt động.
-- `GET /ready`: model đã load thành công; không kiểm tra database.
-
-ML lỗi trả `processing: unscored`, `score: null`, `risk: null` và
-`review_required: true`. Không thay lỗi bằng Low Risk.
-Gửi lại ID vẫn chấm lại; chưa có idempotency, lịch sử, case workflow hoặc audit.
-Không tự cho phép/chặn thanh toán. API hiện chỉ phục vụ demo local, chưa có auth.
-
-Biến `MODEL_PATH` đổi đường dẫn artifact. Khởi động lại API sau khi training lại để
-nạp model mới. Chỉ dùng artifact do nhóm tạo.
-
-Nếu replay báo `unscored` hoặc model chưa sẵn sàng: xem `/ready` và terminal chạy
-API để biết lỗi load model. Dùng cùng môi trường `uv run --locked` cho training và
-API; sau training phải khởi động lại API. Đường dẫn model tương đối được tính từ
-root repo. Simulator mặc định kiểm tra readiness trước khi gửi giao dịch;
-`--allow-unscored` bỏ kiểm tra này để chủ động thử fallback khi ML không khả dụng.
-
-## Kiểm tra
-
-```powershell
-uv run --locked pytest -q -p no:cacheprovider
-uv run --locked ruff check .
-```
-
-Workspace gồm `backend` và `ml`, dùng chung `.venv` và `uv.lock`; backend phụ thuộc
-package `fraud-ml` qua workspace editable dependency.
-
-Xem [hướng dẫn và đánh giá kiến trúc](docs/core-demo.md),
-[kiến trúc đích](docs/architecture.md) và [tài liệu yêu cầu](docs/CHỦ%20ĐỀ%205.docx.md).
+Tài liệu: [kiến trúc](docs/architecture.md), [hợp đồng sự kiện](contracts/README.md),
+[yêu cầu học phần](docs/CHỦ%20ĐỀ%205.docx.md).
