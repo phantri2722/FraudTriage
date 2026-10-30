@@ -27,6 +27,10 @@ def create_app(config=None, factory=None):
     app = FastAPI(title=f"FraudTriage {config.service}", lifespan=lifespan)
     app.state.factory = sessions
 
+    @app.get("/me")
+    def identity(user=Depends(principal)):
+        return {"name": user.name, "role": user.role}
+
     @app.exception_handler(SQLAlchemyError)
     async def storage_unavailable(request, exc):
         from fastapi.responses import JSONResponse
