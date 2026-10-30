@@ -26,6 +26,10 @@ def main():
     elif role == "cases":
         from app.cases.service import event_handler
         run_consumer(factory, "cases", event_handler)
+    elif role == "copilot":
+        from app.copilot.service import event_handler
+        from app.copilot.service import failed as brief_failed
+        run_consumer(factory, "copilot", event_handler, brief_failed)
     else:
         raise SystemExit(f"Unsupported role: {role}")
 

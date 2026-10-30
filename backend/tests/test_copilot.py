@@ -1,0 +1,94 @@
+import json
+
+import pytest
+from app.copilot import service
+from app.copilot.knowledge import chunks
+from app.core.broker import consume_once
+from app.core.db import Base, Outbox, Record
+from app.core.events import Event
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
+
+EVIDENCE = {"transaction": {"amt": 950, "category": "shopping_net",
+                          "trans_date_trans_time": "2020-06-22T02:00:00"},
+            "score": .9, "risk": "high", "limitations": ["No history or customer confirmation"]}
+DOCS = [{"chunk_id": "chunk-a", "document_id": "04_verification", "source": "playbook.md",
+         "heading": "Xác minh", "content": "Yêu cầu xác minh, không tự xác nhận gian lận."}]
+
+
+def valid_brief():
+    return service.Brief(summary="Giao dịch cần chuyên viên xem xét.",
+        observations=[{"text": "Mức ưu tiên cao theo kết quả scoring.", "evidence_paths": ["risk"]}],
+        checklist=[{"action": "Đối chiếu dữ liệu nguồn.", "chunk_ids": ["chunk-a"]},
+                   {"action": "Yêu cầu xác minh khách hàng.", "chunk_ids": ["chunk-a"]}],
+        limitations=["Chưa có lịch sử tài khoản hoặc xác minh khách hàng."])
+
+
+@pytest.mark.parametrize("change", ["citation", "number", "field", "conclusion"])
+def test_reject_unsupported_brief(change):
+    brief = valid_brief()
+    if change == "citation":
+        brief.checklist[0].chunk_ids = ["fabricated"]
+    elif change == "number":
+        brief.summary = "Số tiền là 999999."
+    elif change == "field":
+        brief.observations[0].evidence_paths = ["customer.history"]
+    else:
+        brief.summary = "Đã xác nhận gian lận."
+    with pytest.raises(ValueError):
+        service.validate_brief(brief, EVIDENCE, DOCS)
+
+
+def test_playbook_chunks_are_deterministic_and_cover_all_documents():
+    first = chunks("knowledge/playbook")
+    assert first == chunks("knowledge/playbook")
+    assert len({x["document_id"] for x in first}) == 6
+    assert all(len(x["text"]) <= 1200 for x in first)
+    assert sum(len(x["text"]) for x in first) > 15000
+
+
+def test_completed_brief_is_atomic_and_idempotent(tmp_path, monkeypatch):
+    engine = create_engine(f"sqlite:///{tmp_path / 'briefs.db'}")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr(service, "retrieve", lambda s, q: ("index-version", DOCS))
+    calls = []
+
+    def provider(model, method, body):
+        calls.append(body)
+        assert "transaction_id" not in body["contents"][0]["parts"][0]["text"]
+        return {"candidates": [{"finishReason": "STOP", "content": {"parts": [
+            {"text": valid_brief().model_dump_json()}]}}]}
+
+    monkeypatch.setattr(service, "call", provider)
+    event = Event(event_type="brief.requested", transaction_id="tx", correlation_id="corr",
+                  payload={"evidence": EVIDENCE})
+    consume_once(factory, event, service.event_handler)
+    consume_once(factory, event, service.event_handler)
+    with factory() as session:
+        result = session.get(Record, event.event_id).data
+        assert result["index_id"] == "index-version" and result["evidence_snapshot"] == EVIDENCE
+        assert session.scalar(select(Outbox)).event["event_type"] == "brief.completed"
+        assert json.loads(result["prompt"])["DOCUMENTS"] == DOCS
+    assert len(calls) == 1
+
+
+def test_provider_failure_does_not_commit_success(tmp_path, monkeypatch):
+    engine = create_engine(f"sqlite:///{tmp_path / 'failed.db'}")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr(service, "retrieve", lambda s, q: ("index", DOCS))
+
+    def broken(*args):
+        raise TimeoutError("Injected provider failure")
+
+    monkeypatch.setattr(service, "call", broken)
+    event = Event(event_type="brief.requested", transaction_id="tx", correlation_id="corr",
+                  payload={"evidence": EVIDENCE})
+    with pytest.raises(TimeoutError):
+        consume_once(factory, event, service.event_handler)
+    with factory() as session:
+        assert session.get(Record, event.event_id) is None
+    consume_once(factory, event, lambda s, e: service.failed(s, e, TimeoutError()))
+    with factory() as session:
+        assert session.scalar(select(Outbox)).event["event_type"] == "brief.failed"
