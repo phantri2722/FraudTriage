@@ -10,6 +10,12 @@ x-app: &app
     INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Run deploy/configure.py}
   volumes:
     - ./artifacts:/app/artifacts:ro
+  healthcheck:
+    test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready', timeout=3)"]
+    interval: 15s
+    timeout: 5s
+    start_period: 15s
+    retries: 3
   depends_on:
     postgres: {condition: service_healthy}
     rabbitmq: {condition: service_healthy}
@@ -22,7 +28,6 @@ services:
       POSTGRES_USER: admin
       POSTGRES_DB: admin
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run deploy/configure.py}
-      SERVICE_DB_PASSWORD: ${SERVICE_DB_PASSWORD:?Run deploy/configure.py}
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./deploy/init-db.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
@@ -49,23 +54,43 @@ services:
       timeout: 5s
       retries: 30
 
+  database-setup:
+    <<: *app
+    restart: "no"
+    healthcheck: {disable: true}
+    command: [python, deploy/prepare_databases.py]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      INGESTION_DB_PASSWORD: ${INGESTION_DB_PASSWORD:?Run deploy/configure.py}
+      SCORING_DB_PASSWORD: ${SCORING_DB_PASSWORD:?Run deploy/configure.py}
+      CASES_DB_PASSWORD: ${CASES_DB_PASSWORD:?Run deploy/configure.py}
+      COPILOT_DB_PASSWORD: ${COPILOT_DB_PASSWORD:?Run deploy/configure.py}
+    depends_on:
+      postgres: {condition: service_healthy}
+
   migrate-ingestion:
     <<: *app
     restart: "no"
+    healthcheck: {disable: true}
     command: [python, deploy/migrate.py]
     environment:
       <<: *common
       SERVICE: ingestion
-      DATABASE_URL: postgresql+psycopg://ingestion:${SERVICE_DB_PASSWORD}@postgres/ingestion
+      DATABASE_URL: postgresql+psycopg://ingestion:${INGESTION_DB_PASSWORD}@postgres/ingestion
+    depends_on:
+      database-setup: {condition: service_completed_successfully}
 
   migrate-scoring:
     <<: *app
     restart: "no"
+    healthcheck: {disable: true}
     command: [python, deploy/migrate.py]
     environment:
       <<: *common
       SERVICE: scoring
-      DATABASE_URL: postgresql+psycopg://scoring:${SERVICE_DB_PASSWORD}@postgres/scoring
+      DATABASE_URL: postgresql+psycopg://scoring:${SCORING_DB_PASSWORD}@postgres/scoring
+    depends_on:
+      database-setup: {condition: service_completed_successfully}
 
   ingestion-api:
     <<: *app
@@ -73,17 +98,41 @@ services:
     environment: &ingestion
       <<: *common
       SERVICE: ingestion
-      DATABASE_URL: postgresql+psycopg://ingestion:${SERVICE_DB_PASSWORD}@postgres/ingestion
+      DATABASE_URL: postgresql+psycopg://ingestion:${INGESTION_DB_PASSWORD}@postgres/ingestion
       INGEST_API_KEY: ${INGEST_API_KEY}
       ANALYST_API_KEY: ${ANALYST_API_KEY}
       LEAD_API_KEY: ${LEAD_API_KEY}
+      MAX_BACKLOG: ${MAX_BACKLOG:-10000}
+      MAX_INGEST_PER_SECOND: ${MAX_INGEST_PER_SECOND:-250}
     depends_on:
       migrate-ingestion: {condition: service_completed_successfully}
 
   ingestion-publisher:
     <<: *app
     command: [python, -m, app.worker, publisher]
+    healthcheck: &worker-health
+      test: [CMD, python, deploy/worker_health.py]
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
     environment: *ingestion
+    depends_on:
+      migrate-ingestion: {condition: service_completed_successfully}
+
+  ingestion-consumer:
+    <<: *app
+    command: [python, -m, app.worker, ingestion]
+    environment: *ingestion
+    healthcheck: *worker-health
+    depends_on:
+      migrate-ingestion: {condition: service_completed_successfully}
+
+  ingestion-reconciler:
+    <<: *app
+    command: [python, -m, app.reconcile]
+    environment: *ingestion
+    healthcheck: *worker-health
     depends_on:
       migrate-ingestion: {condition: service_completed_successfully}
 
@@ -92,13 +141,14 @@ services:
     environment: &scoring
       <<: *common
       SERVICE: scoring
-      DATABASE_URL: postgresql+psycopg://scoring:${SERVICE_DB_PASSWORD}@postgres/scoring
+      DATABASE_URL: postgresql+psycopg://scoring:${SCORING_DB_PASSWORD}@postgres/scoring
     depends_on:
       migrate-scoring: {condition: service_completed_successfully}
 
   scoring-worker:
     <<: *app
     command: [python, -m, app.worker, scoring]
+    healthcheck: *worker-health
     environment: *scoring
     depends_on:
       migrate-scoring: {condition: service_completed_successfully}
@@ -106,6 +156,7 @@ services:
   scoring-publisher:
     <<: *app
     command: [python, -m, app.worker, publisher]
+    healthcheck: *worker-health
     environment: *scoring
     depends_on:
       migrate-scoring: {condition: service_completed_successfully}
@@ -113,13 +164,16 @@ services:
   migrate-cases:
     <<: *app
     restart: "no"
+    healthcheck: {disable: true}
     command: [python, deploy/migrate.py]
     environment: &cases
       <<: *common
       SERVICE: cases
-      DATABASE_URL: postgresql+psycopg://cases:${SERVICE_DB_PASSWORD}@postgres/cases
+      DATABASE_URL: postgresql+psycopg://cases:${CASES_DB_PASSWORD}@postgres/cases
       ANALYST_API_KEY: ${ANALYST_API_KEY}
       LEAD_API_KEY: ${LEAD_API_KEY}
+    depends_on:
+      database-setup: {condition: service_completed_successfully}
 
   case-api:
     <<: *app
@@ -131,6 +185,7 @@ services:
   case-consumer:
     <<: *app
     command: [python, -m, app.worker, cases]
+    healthcheck: *worker-health
     environment: *cases
     depends_on:
       migrate-cases: {condition: service_completed_successfully}
@@ -138,6 +193,7 @@ services:
   case-publisher:
     <<: *app
     command: [python, -m, app.worker, publisher]
+    healthcheck: *worker-health
     environment: *cases
     depends_on:
       migrate-cases: {condition: service_completed_successfully}
@@ -145,19 +201,23 @@ services:
   migrate-copilot:
     <<: *app
     restart: "no"
+    healthcheck: {disable: true}
     command: [python, deploy/migrate.py]
     environment: &copilot
       <<: *common
       SERVICE: copilot
-      DATABASE_URL: postgresql+psycopg://copilot:${SERVICE_DB_PASSWORD}@postgres/copilot
+      DATABASE_URL: postgresql+psycopg://copilot:${COPILOT_DB_PASSWORD}@postgres/copilot
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-gemini-3.5-flash-lite}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-gemini-embedding-001}
       PLAYBOOK_VERSION: ${PLAYBOOK_VERSION:-demo-v1}
+    depends_on:
+      database-setup: {condition: service_completed_successfully}
 
   indexer:
     <<: *app
     restart: "no"
+    healthcheck: {disable: true}
     command: [python, deploy/index_playbook.py]
     environment: *copilot
     depends_on:
@@ -166,6 +226,7 @@ services:
   copilot-worker:
     <<: *app
     command: [python, -m, app.worker, copilot]
+    healthcheck: *worker-health
     environment: *copilot
     depends_on:
       indexer: {condition: service_completed_successfully}
@@ -173,9 +234,26 @@ services:
   copilot-publisher:
     <<: *app
     command: [python, -m, app.worker, publisher]
+    healthcheck: *worker-health
     environment: *copilot
     depends_on:
       migrate-copilot: {condition: service_completed_successfully}
+
+  copilot-api:
+    <<: *app
+    environment: *copilot
+    depends_on:
+      migrate-copilot: {condition: service_completed_successfully}
+
+  prometheus:
+    image: prom/prometheus:v3.7.3
+    profiles: [monitoring]
+    restart: unless-stopped
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/local-secrets/prometheus-token:/run/secrets/prometheus-token:ro
+      - prometheus-data:/prometheus
 
   dashboard:
     build: ./frontend
@@ -190,6 +268,7 @@ services:
     <<: *app
     profiles: [tools]
     restart: "no"
+    healthcheck: {disable: true}
     user: "0:0"
     command: [python, ml/train.py]
     volumes:
@@ -198,10 +277,27 @@ services:
       - ./reports:/app/reports
     depends_on: {}
 
+  simulator:
+    <<: *app
+    profiles: [tools]
+    restart: "no"
+    healthcheck: {disable: true}
+    user: "0:0"
+    command: [python, simulator/replay.py, --url, "http://ingestion-api:8000", --limit, "200"]
+    environment:
+      INGEST_API_KEY: ${INGEST_API_KEY}
+    volumes:
+      - ./datasets:/app/datasets:ro
+      - ./reports:/app/reports
+    depends_on:
+      ingestion-api: {condition: service_healthy}
+      scoring-worker: {condition: service_healthy}
+
   download:
     <<: *app
     profiles: [tools]
     restart: "no"
+    healthcheck: {disable: true}
     user: "0:0"
     command: [python, scripts/download_data.py]
     volumes: ["./datasets:/app/datasets"]
@@ -210,3 +306,4 @@ services:
 volumes:
   postgres-data:
   rabbitmq-data:
+  prometheus-data:

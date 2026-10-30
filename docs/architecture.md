@@ -321,10 +321,12 @@ và kiểm thử miền lỗi. Quorum queue/replication không tự thay thế b
 
 ## 13. Hiện trạng và tài liệu liên quan
 
-Code hiện tại có validation, ML scoring và Low/Medium/High trong luồng gọi trực tiếp,
-chưa có đầy đủ broker, outbox, database nghiệp vụ, case và copilot như thiết kế này.
-README hiện hướng dẫn chạy luồng đó. Khi triển khai API bất đồng bộ phải cập nhật
-client sang 202 + tra cứu trạng thái, không âm thầm giữ giả định trả score ngay.
+Code đã có ingestion 202, PostgreSQL theo owner, outbox/inbox, RabbitMQ quorum
+queues, scoring/case/copilot workers, workflow/audit, Gemini retrieval và dashboard
+Docker. Simulator dùng 202 + polling; `app.main` giữ demo đồng bộ cũ để kiểm tra
+baseline. Ingestion có read model sự kiện và reconciler qua scoring owner API.
+Xem [vận hành và kết quả kiểm chứng](operations.md) để phân biệt luồng đã chạy
+với các giả định tải, dung lượng và HA cần nghiệm thu trên hạ tầng phù hợp.
 
 - [Yêu cầu Chủ đề 5](CHỦ%20ĐỀ%205.docx.md)
 - [Tài liệu lựa chọn kiến trúc dạng Word](FraudTriage_Yeu_cau_Gia_dinh_Kien_truc.docx)

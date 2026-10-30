@@ -39,6 +39,15 @@ def main():
             connection.execute(text("CREATE INDEX knowledge_lexical ON knowledge_chunks USING gin(search)"))
             connection.execute(text("CREATE INDEX knowledge_version ON knowledge_chunks(index_id)"))
             connection.execute(text("INSERT INTO schema_migrations(version) VALUES (3)"))
+        if not connection.scalar(text("SELECT version FROM schema_migrations WHERE version=4")):
+            connection.execute(text("CREATE INDEX IF NOT EXISTS outbox_unpublished "
+                                    "ON outbox(created_at) WHERE published_at IS NULL"))
+            connection.execute(text("CREATE INDEX IF NOT EXISTS record_processing "
+                                    "ON records((data->>'processing'),created_at)"))
+            if settings().service == "cases":
+                connection.execute(text("CREATE INDEX IF NOT EXISTS case_filters ON records "
+                    "((data->>'status'),(data->>'priority'),(data->>'assignee'),created_at)"))
+            connection.execute(text("INSERT INTO schema_migrations(version) VALUES (4)"))
     engine.dispose()
 
 
