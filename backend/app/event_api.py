@@ -95,6 +95,10 @@ def create_app(config=None, factory=None):
                     raise HTTPException(404, "Scoring pending")
                 return record.data
 
+    if config.service == "cases":
+        from app.cases.router import router
+        app.include_router(router)
+
     return app
 
 
