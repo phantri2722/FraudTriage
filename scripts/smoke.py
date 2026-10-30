@@ -1,0 +1,38 @@
+"""Exercise real Docker services without printing credentials or ground truth."""
+
+import time
+from uuid import uuid4
+
+import httpx
+from dotenv import dotenv_values
+
+
+def main():
+    env = dotenv_values(".env")
+    with httpx.Client(base_url="http://localhost:8000", timeout=10,
+                      headers={"Authorization": f"Bearer {env['INGEST_API_KEY']}"}) as client:
+        payload = {"transaction_id": f"smoke-{uuid4().hex}",
+                   "trans_date_trans_time": "2020-06-22T02:00:00", "amt": 950,
+                   "category": "shopping_net", "lat": 10, "long": 106,
+                   "merch_lat": 11, "merch_long": 107}
+        response = client.post("/transactions", json=payload)
+        assert response.status_code == 202, response.status_code
+        assert client.post("/transactions", json=payload).status_code == 202
+        assert client.post("/transactions", json={**payload, "amt": 951}).status_code == 409
+        assert client.post("/transactions", json={**payload, "is_fraud": 1}).status_code == 422
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            response = client.get(f"/transactions/{payload['transaction_id']}")
+            response.raise_for_status()
+            data = response.json()
+            if data["processing"] == "scored":
+                print({"transaction_id": data["id"], "risk": data["risk"],
+                       "latency_ms": round(data["scoring_latency_ms"], 2),
+                       "checks": "accept, retry, conflict, label isolation, durable scoring"})
+                return
+            time.sleep(0.1)
+        raise AssertionError("Scoring did not complete within deadline")
+
+
+if __name__ == "__main__":
+    main()

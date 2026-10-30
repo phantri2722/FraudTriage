@@ -1,0 +1,31 @@
+"""python -m app.worker {publisher,scoring,cases,copilot}"""
+
+import logging
+import sys
+
+from fraud_ml.predictor import Predictor
+
+from app.core.broker import run_consumer, run_publisher
+from app.core.config import settings
+from app.core.db import database
+from app.scoring.service import failed, handler, route
+
+
+def main():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    config = settings()
+    _, factory = database(config.database_url)
+    role = sys.argv[1]
+    if role == "publisher":
+        run_publisher(factory)
+    elif role == "scoring":
+        # Fail startup rather than accepting work with a broken artifact.
+        predictor = Predictor(config.model_path)
+        route(0, predictor.thresholds)
+        run_consumer(factory, "scoring", handler(predictor), failed)
+    else:
+        raise SystemExit(f"Unsupported role: {role}")
+
+
+if __name__ == "__main__":
+    main()
