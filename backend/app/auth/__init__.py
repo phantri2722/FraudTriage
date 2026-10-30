@@ -1,1 +1,1 @@
-"""Explicit per-role bearer credentials for the local deployment."""
+"""Password sessions for users and bearer credentials for service automation."""
