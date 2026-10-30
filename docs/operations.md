@@ -102,8 +102,17 @@ ID không chứng minh nhận định đúng về mặt ngữ nghĩa.
 HA, 200 giao dịch/s trong mười phút và dung lượng 90 ngày trong architecture chưa
 được nghiệm thu bằng các phép thử ngắn này. Cần deployment nhiều miền lỗi,
 replication/backup, partition/archive theo dung lượng và thử tải dài trước khi
-cam kết các mục tiêu đó. Token Analyst/Lead hiện là danh tính demo theo vai trò;
-deployment nhiều người dùng cần identity provider cấp danh tính cá nhân.
+cam kết các mục tiêu đó. Dashboard đăng nhập bằng tài khoản/mật khẩu `analyst`
+và `lead`; vai trò lấy từ database, không do client tự chọn. Mật khẩu bootstrap
+lấy từ `ANALYST_PASSWORD` / `LEAD_PASSWORD` trong `.env`; auth-setup lưu hash và
+thu hồi phiên cũ khi mật khẩu thay đổi. API keys dành cho automation, không cần
+nhập trên dashboard. Phiên cookie HttpOnly hết hạn sau tám giờ, có CSRF token
+cho thao tác ghi và giới hạn đăng nhập sai. Đăng xuất xóa phiên phía server.
+
+Mật khẩu hash bằng PBKDF2-HMAC-SHA256 với salt riêng và 600.000 vòng; xem
+[OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
+Local HTTP dùng cookie SameSite=Lax; khi đặt sau HTTPS có thể cấu hình
+`SESSION_COOKIE_SECURE=true` cho case-api.
 
 Dashboard dùng Docker DNS resolver cho upstream API, tự cập nhật địa chỉ khi
 container được thay trong rollout. Model worker yêu cầu artifact cùng checksum;

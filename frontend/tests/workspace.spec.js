@@ -17,20 +17,23 @@ test("invalid credentials are rejected without exposing a workspace", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.getByLabel("Khóa truy cập chuyên viên").fill("invalid-test-token");
+  await page.getByLabel("Tên đăng nhập").fill("unknown-browser-test");
+  await page
+    .getByLabel("Mật khẩu", { exact: true })
+    .fill("invalid-test-password");
   await page.getByRole("button", { name: /Vào không gian/ }).click();
-  await expect(page.getByRole("alert")).toContainText("credential");
+  await expect(page.getByRole("alert")).toContainText("không đúng");
   await expect(
     page.getByRole("heading", { name: "Hàng đợi điều tra." }),
   ).toHaveCount(0);
 });
 
-test("analyst reviews a real case with citations and atomic workflow audit", async ({
+test("analyst session survives reload, reads a transaction and performs audited review", async ({
   page,
   request,
 }) => {
   test.skip(
-    !env.LEAD_API_KEY || !env.ANALYST_API_KEY,
+    !env.LEAD_API_KEY || !env.ANALYST_PASSWORD,
     "Local Docker credentials required",
   );
   const id = `browser-${Date.now()}`;
@@ -56,42 +59,52 @@ test("analyst reviews a real case with citations and atomic workflow audit", asy
       { timeout: 30000 },
     )
     .toBe(200);
-  // Wait for brief projection before recording a versioned analyst action.
-  await expect
-    .poll(
-      async () =>
-        (
-          await (
-            await request.get(`/api/cases/${id}`, { headers: lead })
-          ).json()
-        ).brief_status,
-      { timeout: 45000 },
-    )
-    .toBe("completed");
+  // Authentication/review must work even while Gemini is slow or unavailable.
   await page.goto("/");
-  await page.getByLabel("Khóa truy cập chuyên viên").fill(env.ANALYST_API_KEY);
+  await page.getByLabel("Tên đăng nhập").fill("analyst");
+  await page.getByLabel("Mật khẩu", { exact: true }).fill(env.ANALYST_PASSWORD);
   await page.getByRole("button", { name: /Vào không gian/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "Hàng đợi điều tra." }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Hàng đợi điều tra." }),
+  ).toBeVisible();
+  await page.getByLabel("Mã giao dịch", { exact: true }).fill(id);
+  await page.getByRole("button", { name: "Tra cứu →", exact: true }).click();
+  await expect(page.locator("#transaction-result")).toContainText(id);
   await page
     .getByRole("button", { name: `Mở hồ sơ ${id}`, exact: true })
     .click();
-  await expect(page.locator("#detail")).toContainText("Brief sẵn sàng");
-  await expect(page.locator("#detail")).toContainText("Checklist điều tra");
-  await page
-    .getByLabel("Lý do / ghi chú")
-    .fill("Nhận hồ sơ kiểm thử giao diện");
-  await page.getByRole("button", { name: "Lưu vào hồ sơ →" }).click();
-  await expect(page.locator(".success")).toContainText("Đã lưu");
-  await page
-    .locator('#action-form select[name="action"]')
-    .selectOption("close");
-  await page
-    .getByLabel("Lý do / ghi chú")
-    .fill("Chưa đủ bằng chứng trong hồ sơ mô phỏng");
-  await page.getByRole("button", { name: "Lưu vào hồ sơ →" }).click();
+  await expect(page.locator("#detail")).toContainText("Investigation copilot");
+  async function save(action, reason) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await page
+        .locator('#action-form select[name="action"]')
+        .selectOption(action);
+      await page.getByLabel("Lý do / ghi chú").fill(reason);
+      const response = page.waitForResponse(
+        (r) =>
+          r.url().includes(`/cases/${id}/actions`) &&
+          r.request().method() === "POST",
+      );
+      await page.getByRole("button", { name: "Lưu vào hồ sơ →" }).click();
+      const status = (await response).status();
+      if (status === 409) {
+        await expect(page.getByRole("alert")).toContainText("đã thay đổi");
+        continue; // The UI reloads the current version after a legitimate brief-event race.
+      }
+      expect(status).toBe(200);
+      await expect(page.locator(".success")).toContainText("Đã lưu");
+      return;
+    }
+    throw new Error("Case continued to change during both attempts");
+  }
+  await save("claim", "Nhận hồ sơ kiểm thử giao diện");
+  await save("close", "Chưa đủ bằng chứng trong hồ sơ mô phỏng");
   await expect(page.locator(".decision")).toContainText("inconclusive");
   await expect(page.locator(".audit")).toContainText("Chưa đủ bằng chứng");
-  await page.getByText(/Nguồn tham chiếu/).click();
-  await expect(page.locator(".sources article").first()).toBeVisible();
   await page.screenshot({
     path: "../artifacts/dashboard-desktop.png",
     fullPage: true,
@@ -108,4 +121,21 @@ test("analyst reviews a real case with citations and atomic workflow audit", asy
   expect(data.audit.map((a) => a.action)).toEqual(
     expect.arrayContaining(["created", "claim", "close"]),
   );
+  await page.getByRole("button", { name: "Thoát", exact: true }).click();
+  await expect(page.getByLabel("Tên đăng nhập")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Tên đăng nhập")).toBeVisible();
+});
+
+test("risk lead signs in with a password and receives the lead role", async ({
+  page,
+}) => {
+  test.skip(!env.LEAD_PASSWORD, "Local Docker credentials required");
+  await page.goto("/");
+  await page.getByLabel("Tên đăng nhập").fill("lead");
+  await page.getByLabel("Mật khẩu", { exact: true }).fill(env.LEAD_PASSWORD);
+  await page.getByRole("button", { name: /Vào không gian/ }).click();
+  await expect(page.locator(".user")).toContainText("Risk Lead");
+  await page.getByRole("button", { name: "Thoát", exact: true }).click();
+  await expect(page.getByLabel("Tên đăng nhập")).toBeVisible();
 });

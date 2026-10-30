@@ -2,7 +2,7 @@ import "./style.css";
 
 const root = document.querySelector("#app");
 const state = {
-  token: sessionStorage.getItem("fraud-token") || "",
+  csrf: "",
   user: null,
   page: 1,
   total: 0,
@@ -53,7 +53,7 @@ async function api(path, options = {}) {
     ...options,
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${state.token}`,
+      ...(state.csrf ? { "X-CSRF-Token": state.csrf } : {}),
       ...options.headers,
     },
   });
@@ -66,7 +66,7 @@ async function api(path, options = {}) {
   if (!response.ok) {
     if (response.status === 401) {
       state.user = null;
-      sessionStorage.removeItem("fraud-token");
+      state.csrf = "";
     }
     throw new Error(
       response.status === 409
@@ -84,20 +84,29 @@ function login() {
     <div class="eyebrow">FRAUDTRIAGE / INVESTIGATION WORKSPACE</div>
     <h1>Dữ kiện rõ ràng.<br>Điều tra có căn cứ.</h1>
     <p class="intro">Theo dõi giao dịch cần xem xét, đọc checklist có nguồn và ghi nhận quyết định của chuyên viên.</p>
-    <form id="login-form" class="login-card"><label for="token">Khóa truy cập chuyên viên</label>
-      <input id="token" name="token" type="password" autocomplete="off" placeholder="Nhập khóa Analyst hoặc Risk Lead" required>
+    <form id="login-form" class="login-card"><label for="username">Tên đăng nhập</label>
+      <input id="username" name="username" type="text" autocomplete="username" placeholder="analyst hoặc lead" required maxlength="64">
+      <label for="password">Mật khẩu</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu của bạn" required maxlength="256">
       <button type="submit">Vào không gian điều tra <span>→</span></button>
       ${state.error ? `<p role="alert" class="error">${esc(state.error)}</p>` : ""}
-      <small>Phiên làm việc được lưu trong tab hiện tại. Dùng khóa vai trò được cấp cho môi trường mô phỏng.</small>
+      <small>Đăng nhập bằng tài khoản Analyst hoặc Risk Lead được cấp.</small>
     </form><div class="login-footer">Hỗ trợ con người ra quyết định · Không tự động chặn thanh toán</div></main>`;
   document.querySelector("#login-form").onsubmit = async (event) => {
     event.preventDefault();
-    state.token = new FormData(event.target).get("token").trim();
+    const fields = new FormData(event.target);
+    event.target.querySelector("button").disabled = true;
     try {
-      state.user = await api("/me");
+      state.user = await api("/auth/login", {
+        method: "POST",
+        body: JSON.stringify({
+          username: fields.get("username"),
+          password: fields.get("password"),
+        }),
+      });
       if (!["analyst", "lead"].includes(state.user.role))
-        throw new Error("Cần khóa Analyst hoặc Risk Lead.");
-      sessionStorage.setItem("fraud-token", state.token);
+        throw new Error("Cần tài khoản Analyst hoặc Risk Lead.");
+      state.csrf = state.user.csrf_token;
       state.error = "";
       await refresh();
     } catch (error) {
@@ -245,13 +254,22 @@ function details() {
 }
 
 function bind() {
-  document.querySelector("#logout").onclick = () => {
-    sessionStorage.removeItem("fraud-token");
-    state.token = "";
-    state.user = null;
-    state.selected = null;
-    state.error = "";
-    login();
+  document.querySelector("#logout").onclick = async () => {
+    try {
+      await api("/auth/logout", { method: "POST" });
+      state.csrf = "";
+      state.user = null;
+      state.selected = null;
+      state.transaction = null;
+      state.items = [];
+      state.error = "";
+      state.message = "";
+      login();
+    } catch (error) {
+      state.error = error.message;
+      if (state.user) shell();
+      else login();
+    }
   };
   document.querySelector("#refresh").onclick = () => refresh();
   document.querySelector("#filters").onchange = (event) => {
@@ -358,13 +376,13 @@ async function refresh(clearError = true) {
 }
 
 async function start() {
-  if (state.token) {
-    try {
-      state.user = await api("/me");
-      if (!["analyst", "lead"].includes(state.user.role)) state.user = null;
-    } catch {
-      state.user = null;
-    }
+  sessionStorage.removeItem("fraud-token");
+  try {
+    state.user = await api("/auth/me");
+    state.csrf = state.user.csrf_token || "";
+    if (!["analyst", "lead"].includes(state.user.role)) state.user = null;
+  } catch {
+    state.user = null;
   }
   if (state.user) await refresh();
   else login();
