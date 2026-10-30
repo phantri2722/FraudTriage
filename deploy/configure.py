@@ -2,7 +2,10 @@
 
 import re
 import secrets
+from io import StringIO
 from pathlib import Path
+
+from dotenv import dotenv_values
 
 
 def main():
@@ -11,6 +14,10 @@ def main():
     defaults = {
         "POSTGRES_PASSWORD": secrets.token_hex(24),
         "SERVICE_DB_PASSWORD": secrets.token_hex(24),
+        "INGESTION_DB_PASSWORD": secrets.token_hex(24),
+        "SCORING_DB_PASSWORD": secrets.token_hex(24),
+        "CASES_DB_PASSWORD": secrets.token_hex(24),
+        "COPILOT_DB_PASSWORD": secrets.token_hex(24),
         "RABBITMQ_PASSWORD": secrets.token_hex(24),
         "INGEST_API_KEY": secrets.token_hex(24),
         "ANALYST_API_KEY": secrets.token_hex(24),
@@ -24,6 +31,10 @@ def main():
         if not re.search(rf"^{key}=.+", content, re.MULTILINE):
             content += f"\n{key}={value}"
     path.write_text(content.rstrip() + "\n", encoding="utf-8")
+    secret_dir = Path("deploy/local-secrets")
+    secret_dir.mkdir(exist_ok=True)
+    token = dotenv_values(stream=StringIO(content))["INTERNAL_API_KEY"]
+    (secret_dir / "prometheus-token").write_text(token, encoding="utf-8")
     print("Local .env configured; existing Gemini credential preserved.")
 
 

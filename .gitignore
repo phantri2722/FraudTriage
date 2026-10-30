@@ -232,3 +232,4 @@ frontend/dist/
 frontend/test-results/
 frontend/playwright-report/
 reports/
+deploy/local-secrets/

@@ -1,0 +1,8 @@
+global:
+  scrape_interval: 15s
+scrape_configs:
+  - job_name: fraudtriage
+    authorization:
+      credentials_file: /run/secrets/prometheus-token
+    static_configs:
+      - targets: [ingestion-api:8000, scoring-api:8000, case-api:8000, copilot-api:8000]

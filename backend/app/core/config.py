@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     embedding_dimensions: int = 768
     playbook_version: str = "demo-v1"
     max_backlog: int = 10000
+    max_ingest_per_second: int = 250
     max_attempts: int = 4
     llm_timeout: float = 25
 

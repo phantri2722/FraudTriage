@@ -22,6 +22,10 @@ PostgreSQL database and role. The local single-node Compose topology verifies
 functionality, not infrastructure HA. Do not delete volumes to restart services.
 
 Wire contracts: [contracts](contracts/README.md). API schema: `/docs`.
+Full [operations, monitoring, recovery and backup instructions](docs/operations.md).
+After pulling updates, rerun `deploy/configure.py` before Compose to populate
+distinct owner passwords. `docker compose run --rm simulator` replays through
+the Docker network; `--profile monitoring up -d prometheus` enables monitoring.
 
 Case API runs on `http://localhost:8001/docs`. Use `ANALYST_API_KEY` or
 `LEAD_API_KEY` as a bearer token. `GET /cases` supports page, page_size,

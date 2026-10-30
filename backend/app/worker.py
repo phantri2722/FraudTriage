@@ -18,6 +18,9 @@ def main():
     role = sys.argv[1]
     if role == "publisher":
         run_publisher(factory)
+    elif role == "ingestion":
+        from app.ingestion.service import project_result
+        run_consumer(factory, "ingestion", project_result)
     elif role == "scoring":
         # Fail startup rather than accepting work with a broken artifact.
         predictor = Predictor(config.model_path)

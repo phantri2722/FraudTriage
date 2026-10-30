@@ -4,6 +4,7 @@ import json
 import logging
 import time
 from functools import partial
+from pathlib import Path
 
 import pika
 from pydantic import ValidationError
@@ -15,11 +16,16 @@ from app.core.events import Event
 
 log = logging.getLogger(__name__)
 ROUTES = {
+    "ingestion": ["scoring.completed", "scoring.failed"],
     "scoring": ["transaction.accepted"],
     "cases": ["scoring.completed", "scoring.failed", "brief.completed", "brief.failed"],
     "copilot": ["brief.requested"],
 }
 DELAYS = [1000, 5000, 15000]
+
+
+def heartbeat():
+    Path("/tmp/fraud-heartbeat").touch()
 
 
 def connect():
@@ -84,6 +90,7 @@ def run_publisher(factory):
         try:
             connection, channel = connect()
             while True:
+                heartbeat()
                 if not publish_once(factory, channel):
                     connection.process_data_events(time_limit=0.05)
         except Exception:
@@ -100,20 +107,29 @@ def run_consumer(factory, queue, handler, failure_handler=None):
         try:
             connection, channel = connect()
             channel.basic_qos(prefetch_count=1)
+            heartbeat()
+
+            def pulse():
+                heartbeat()
+                connection.call_later(5, pulse)
+
+            connection.call_later(5, pulse)
 
             def callback(ch, method, properties, body):
                 attempts = int((properties.headers or {}).get("attempts", 0))
                 event = None
+                supported = False
                 try:
                     event = Event.model_validate_json(body)
                     if event.event_type not in ROUTES[queue]:
                         raise ValueError("Unexpected event type for consumer")
+                    supported = True
                     consume_once(factory, event, handler)
                 except Exception as exc:
                     permanent = isinstance(exc, (ValidationError, ValueError))
                     exhausted = attempts + 1 >= settings().max_attempts
                     if permanent or exhausted:
-                        if event and failure_handler:
+                        if supported and failure_handler:
                             consume_once(factory, event, partial(failure_handler, exc=exc))
                         target = f"{queue}.dead"
                     else:

@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.copilot.gemini import call
 from app.copilot.knowledge import retrieve
 from app.core.config import settings
-from app.core.db import Record, emit
+from app.core.db import Record, emit, now
 from app.core.events import derived
 
 PROMPT_VERSION = "case-brief-v1"
@@ -100,7 +100,8 @@ def event_handler(session, event):
             "evidence_hash": hashlib.sha256(json.dumps(evidence, sort_keys=True).encode()).hexdigest(),
             "prompt": prompt, "system_instruction": SYSTEM,
             "usage": response.get("usageMetadata", {}),
-            "generation_latency_ms": (time.monotonic() - started) * 1000}
+            "generation_latency_ms": (time.monotonic() - started) * 1000,
+            "brief_latency_ms": (now() - event.occurred_at).total_seconds() * 1000}
     session.add(Record(id=event.event_id, data=data))
     emit(session, derived(event, "brief.completed", data))
 
