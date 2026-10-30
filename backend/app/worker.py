@@ -23,6 +23,9 @@ def main():
         predictor = Predictor(config.model_path)
         route(0, predictor.thresholds)
         run_consumer(factory, "scoring", handler(predictor), failed)
+    elif role == "cases":
+        from app.cases.service import event_handler
+        run_consumer(factory, "cases", event_handler)
     else:
         raise SystemExit(f"Unsupported role: {role}")
 
