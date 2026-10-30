@@ -1,3 +1,4 @@
+import hashlib
 from pathlib import Path
 
 import joblib
@@ -9,7 +10,13 @@ from fraud_ml.features import FEATURE_VERSION, FEATURES, features, prepare_featu
 
 
 class Predictor:
-    def __init__(self, path: str | Path):
+    def __init__(self, path: str | Path, verify_checksum: bool = False):
+        path = Path(path)
+        if verify_checksum:
+            expected = Path(f"{path}.sha256").read_text(encoding="utf-8").strip()
+            actual = hashlib.sha256(path.read_bytes()).hexdigest()
+            if expected != actual:
+                raise ValueError("Model artifact checksum mismatch")
         self.artifact = joblib.load(path)
         if self.artifact["feature_version"] != FEATURE_VERSION:
             raise ValueError("Incompatible feature version")
@@ -20,7 +27,9 @@ class Predictor:
     def predict(self, transaction: dict) -> tuple[float, dict]:
         frame = features(pd.DataFrame([transaction]))
         with threadpool_limits(limits=1):
-            score = float(self.artifact["pipeline"].predict_proba(frame)[0, 1])
+            score = float(self.artifact["pipeline"].predict_proba(
+                frame, **self.artifact.get("predict_kwargs", {}),
+            )[0, 1])
         if not np.isfinite(score) or not 0 <= score <= 1:
             raise ValueError("Invalid model output")
         return score, frame.iloc[0].to_dict()

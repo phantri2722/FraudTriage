@@ -4,8 +4,10 @@ import argparse
 import hashlib
 import json
 import math
+import time
 from pathlib import Path
 
+import catboost
 import joblib
 import numpy as np
 import sklearn
@@ -21,6 +23,42 @@ from sklearn.metrics import (
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from threadpoolctl import threadpool_limits
+
+
+def candidate_models():
+    logistic = Pipeline([
+        ("preprocess", ColumnTransformer([
+            ("numeric", StandardScaler(), NUMERIC),
+            ("category", OneHotEncoder(handle_unknown="ignore", sparse_output=False), CATEGORICAL),
+        ])),
+        ("model", LogisticRegression(class_weight="balanced", max_iter=500)),
+    ])
+    boosted = build_pipeline().set_params(
+        histgradientboostingclassifier__max_iter=400,
+        histgradientboostingclassifier__max_leaf_nodes=31,
+        histgradientboostingclassifier__learning_rate=.05,
+        histgradientboostingclassifier__l2_regularization=5,
+    )
+    common = {"iterations": 500, "depth": 6, "learning_rate": .07,
+              "loss_function": "Logloss", "l2_leaf_reg": 5, "random_seed": 42,
+              "thread_count": 2, "allow_writing_files": False, "verbose": False,
+              "cat_features": CATEGORICAL}
+    return {
+        "logistic_regression": logistic,
+        "hist_gradient_boosting": build_pipeline(),
+        "hist_gradient_boosting_tuned": boosted,
+        "catboost": catboost.CatBoostClassifier(**common),
+        "catboost_balanced": catboost.CatBoostClassifier(**common, auto_class_weights="Balanced"),
+    }
+
+
+def select_model(models):
+    """Selection reads validation metrics only, even when a report also has test metrics."""
+    return max(models, key=lambda name: (
+        models[name]["validation"]["pr_auc_average_precision"],
+        models[name]["validation"]["recall_at_top1pct"],
+        name == "hist_gradient_boosting",
+    ))
 
 
 def metrics(labels, scores, medium, high):
@@ -96,6 +134,7 @@ def train(args):
             )
         },
         "sklearn_version": sklearn.__version__,
+        "catboost_version": catboost.__version__,
         "threshold_policy": "Validation score quantiles: review ~5%, high ~1%; fixed for test",
         "metric_definitions": {
             "requirement_source": "CHU DE 5, section 4.2",
@@ -110,45 +149,25 @@ def train(args):
         "models": {},
     }
     candidates = {}
-    for name, model in [
-        ("logistic_regression", LogisticRegression(class_weight="balanced", max_iter=500)),
-        (
-            "hist_gradient_boosting",
-            build_pipeline(),
-        ),
-    ]:
-        pipeline = Pipeline(
-            [
-                (
-                    "preprocess",
-                    ColumnTransformer(
-                        [
-                            ("numeric", StandardScaler(), NUMERIC),
-                            (
-                                "category",
-                                OneHotEncoder(handle_unknown="ignore", sparse_output=False),
-                                CATEGORICAL,
-                            ),
-                        ]
-                    ),
-                ),
-                ("model", model),
-            ]
-        )
-        if name == "hist_gradient_boosting":
-            pipeline = model
+    for name, pipeline in candidate_models().items():
+        started = time.perf_counter()
         pipeline.fit(xtrain, training.is_fraud)
         val_scores = pipeline.predict_proba(xval)[:, 1]
         thresholds = np.quantile(val_scores, [0.95, 0.99]).tolist()
         report["models"][name] = {
+            "parameters": {k: repr(v) for k, v in pipeline.get_params().items()},
+            "fit_seconds": time.perf_counter() - started,
             "thresholds": thresholds,
             "validation": metrics(validation.is_fraud, val_scores, *thresholds),
         }
         candidates[name] = pipeline
         print(f"Fitted {name}", flush=True)
-    # Deploy the upstream baseline model; retain logistic regression for comparison.
-    selected = "hist_gradient_boosting"
-    report["deployment_policy"] = "Upstream baseline pipeline; thresholds chosen on validation"
+    # Freeze selection before looking at any held-out test metric.
+    selected = select_model(report["models"])
+    report["deployment_policy"] = (
+        "Maximum validation Average Precision; ties use validation Recall@Top1%, then original baseline. "
+        "Same three features and chronological split for all candidates. Test is reporting only."
+    )
     report["selected_model"] = selected
     for name, pipeline in candidates.items():
         report["models"][name]["test"] = metrics(
@@ -161,18 +180,28 @@ def train(args):
         "thresholds_from_train": rule_thresholds.tolist(),
         "test": metrics(test.is_fraud, test.amt.to_numpy(), *rule_thresholds),
     }
-    # Hash only allowed model inputs plus label for this local data version.
+    # Version input data independently from model/configuration so experiments are distinguishable.
     data_hash = hashlib.sha256(source.to_csv(index=False).encode()).hexdigest()[:12]
+    version = hashlib.sha256(json.dumps({
+        "data": data_hash, "selected": selected,
+        "parameters": report["models"][selected]["parameters"],
+        "sklearn": sklearn.__version__, "catboost": catboost.__version__,
+        "feature_version": FEATURE_VERSION,
+    }, sort_keys=True).encode()).hexdigest()[:12]
+    report["data_hash"] = data_hash
     artifact = {
         "pipeline": candidates[selected],
-        "model_version": f"{selected}-{data_hash}",
+        "model_version": f"{selected}-{version}",
         "feature_version": FEATURE_VERSION,
-        "routing_version": f"validation-q95-q99-{data_hash}",
+        "routing_version": f"validation-q95-q99-{version}",
         "thresholds": report["models"][selected]["thresholds"],
         "metadata": report,
+        "predict_kwargs": {"thread_count": 1} if selected.startswith("catboost") else {},
     }
     Path(args.artifact).parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(artifact, args.artifact)
+    checksum = hashlib.sha256(Path(args.artifact).read_bytes()).hexdigest()
+    Path(f"{args.artifact}.sha256").write_text(checksum + "\n", encoding="utf-8")
     Path("reports").mkdir(exist_ok=True)
     Path("reports/ml_metrics.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps({"selected": selected, "test": report["models"][selected]["test"]}, indent=2))
