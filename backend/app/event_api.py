@@ -1,0 +1,101 @@
+"""Owner APIs: deployed separately using SERVICE and DATABASE_URL."""
+
+from contextlib import asynccontextmanager
+
+import httpx
+from fastapi import Depends, FastAPI, HTTPException, Response
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.auth.dependencies import principal, require
+from app.core.config import settings
+from app.core.db import Outbox, Record, database
+from app.ingestion.service import accept
+from app.transactions.schemas import TransactionInput
+
+
+def create_app(config=None, factory=None):
+    config = config or settings()
+    engine, sessions = database(config.database_url) if factory is None else (None, factory)
+
+    @asynccontextmanager
+    async def lifespan(app):
+        yield
+        if engine:
+            engine.dispose()
+
+    app = FastAPI(title=f"FraudTriage {config.service}", lifespan=lifespan)
+    app.state.factory = sessions
+
+    @app.exception_handler(SQLAlchemyError)
+    async def storage_unavailable(request, exc):
+        from fastapi.responses import JSONResponse
+        return JSONResponse(status_code=503, content={"detail": "Storage unavailable; retry safely"},
+                            headers={"Retry-After": "5"})
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok", "service": config.service}
+
+    @app.get("/ready")
+    def ready():
+        with sessions() as session:
+            session.execute(text("SELECT 1"))
+            backlog = session.scalar(select(func.count()).select_from(Outbox)
+                                     .where(Outbox.published_at.is_(None)))
+            if backlog >= config.max_backlog:
+                raise HTTPException(503, "Outbox backlog limit reached")
+        return {"status": "ready", "service": config.service, "outbox_pending": backlog}
+
+    @app.get("/metrics", dependencies=[Depends(principal)])
+    def metrics():
+        with sessions() as session:
+            pending = session.scalar(select(func.count()).select_from(Outbox)
+                                     .where(Outbox.published_at.is_(None)))
+            records = session.scalar(select(func.count()).select_from(Record))
+        return Response(f'fraud_outbox_pending{{service="{config.service}"}} {pending}\n'
+                        f'fraud_records{{service="{config.service}"}} {records}\n',
+                        media_type="text/plain; version=0.0.4")
+
+    if config.service == "ingestion":
+        @app.post("/transactions", status_code=202)
+        def submit(transaction: TransactionInput, response: Response, user=Depends(principal)):
+            require(user, "ingest", "lead")
+            data = accept(sessions, transaction)
+            response.headers["Location"] = data["status_url"]
+            return {k: v for k, v in data.items() if k not in {"fingerprint", "transaction"}}
+
+        @app.get("/transactions/{transaction_id}")
+        def status(transaction_id: str, user=Depends(principal)):
+            require(user, "ingest", "analyst", "lead")
+            with sessions() as session:
+                record = session.get(Record, transaction_id)
+                if not record:
+                    raise HTTPException(404, "Transaction not found")
+                accepted = {k: v for k, v in record.data.items() if k != "fingerprint"}
+            try:
+                result = httpx.get(f"{config.scoring_url}/results/{transaction_id}",
+                                   headers={"Authorization": "Bearer " +
+                                            config.internal_api_key.get_secret_value()}, timeout=3)
+                if result.status_code == 200:
+                    return {**accepted, **result.json()}
+                if result.status_code != 404:
+                    raise HTTPException(503, "Scoring owner unavailable", headers={"Retry-After": "2"})
+            except httpx.RequestError:
+                raise HTTPException(503, "Scoring owner unavailable", headers={"Retry-After": "2"})
+            return accepted
+
+    if config.service == "scoring":
+        @app.get("/results/{transaction_id}")
+        def result(transaction_id: str, user=Depends(principal)):
+            require(user, "internal")
+            with sessions() as session:
+                record = session.get(Record, transaction_id)
+                if not record:
+                    raise HTTPException(404, "Scoring pending")
+                return record.data
+
+    return app
+
+
+app = create_app()

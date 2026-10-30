@@ -9,7 +9,7 @@ FiniteFloat = Annotated[float, Field(allow_inf_nan=False)]
 class TransactionInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    transaction_id: str = Field(min_length=1, max_length=128)
+    transaction_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.-]+$")
     trans_date_trans_time: datetime
     amt: FiniteFloat = Field(gt=0)
     category: str = Field(min_length=1, max_length=80)

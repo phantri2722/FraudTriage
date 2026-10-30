@@ -15,16 +15,22 @@ class Predictor:
             raise ValueError("Incompatible feature version")
         self.version = self.artifact["model_version"]
         self.routing_version = self.artifact["routing_version"]
+        self.thresholds = self.artifact["thresholds"]
 
-    def score(self, transaction: dict) -> tuple[float, str, dict]:
+    def predict(self, transaction: dict) -> tuple[float, dict]:
         frame = features(pd.DataFrame([transaction]))
         with threadpool_limits(limits=1):
             score = float(self.artifact["pipeline"].predict_proba(frame)[0, 1])
         if not np.isfinite(score) or not 0 <= score <= 1:
             raise ValueError("Invalid model output")
-        medium, high = self.artifact["thresholds"]
+        return score, frame.iloc[0].to_dict()
+
+    def score(self, transaction: dict) -> tuple[float, str, dict]:
+        """Compatibility API for the original local demo."""
+        score, snapshot = self.predict(transaction)
+        medium, high = self.thresholds
         risk = "high" if score >= high else "medium" if score >= medium else "low"
-        return score, risk, frame.iloc[0].to_dict()
+        return score, risk, snapshot
 
 
 class BaselinePredictor:

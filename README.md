@@ -1,5 +1,30 @@
 # FraudTriage
 
+## Event-driven Docker deployment
+
+The new owner APIs and workers run with `app.event_api` and `app.worker`.
+`app.main` remains the original synchronous demo for baseline regression tests.
+
+```powershell
+uv run python deploy/configure.py
+docker compose build
+docker compose run --rm download
+docker compose run --rm trainer
+docker compose up -d
+```
+
+Keep the existing `GEMINI_API_KEY` in `.env`. Configuration generates local DB,
+broker and bearer credentials without displaying or committing them. Ingestion
+on port 8000 accepts bearer `INGEST_API_KEY` and returns 202 + Location only after
+its transaction/outbox commits. GET the Location to poll scoring from its owner
+API. Duplicate IDs with changed content return 409. Each owner uses a separate
+PostgreSQL database and role. The local single-node Compose topology verifies
+functionality, not infrastructure HA. Do not delete volumes to restart services.
+
+Wire contracts: [contracts](contracts/README.md). API schema: `/docs`.
+
+## Original synchronous ML demo
+
 ML integration: uses `feature/baseline-model`'s three inputs (`amt`, `category`,
 transaction hour), ordinal category encoding, and HistGradientBoosting pipeline.
 The deployed model is retrained by `ml/train.py`; Logistic Regression remains a
