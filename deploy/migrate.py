@@ -1,5 +1,6 @@
 """Versioned owner-local migrations; run once before owner processes start."""
 
+from app.auth.models import LoginAttempt, Session, User
 from app.cases.models import Audit
 from app.core.config import settings
 from app.core.db import Base, Inbox, Outbox, Record, database
@@ -48,6 +49,11 @@ def main():
                 connection.execute(text("CREATE INDEX IF NOT EXISTS case_filters ON records "
                     "((data->>'status'),(data->>'priority'),(data->>'assignee'),created_at)"))
             connection.execute(text("INSERT INTO schema_migrations(version) VALUES (4)"))
+        if settings().service == "cases" and not connection.scalar(
+            text("SELECT version FROM schema_migrations WHERE version=5")
+        ):
+            Base.metadata.create_all(connection, tables=[User.__table__, Session.__table__, LoginAttempt.__table__])
+            connection.execute(text("INSERT INTO schema_migrations(version) VALUES (5)"))
     engine.dispose()
 
 

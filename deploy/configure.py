@@ -22,6 +22,8 @@ def main():
         "INGEST_API_KEY": secrets.token_hex(24),
         "ANALYST_API_KEY": secrets.token_hex(24),
         "LEAD_API_KEY": secrets.token_hex(24),
+        "ANALYST_PASSWORD": "Analyst@123",
+        "LEAD_PASSWORD": "Lead@123",
         "INTERNAL_API_KEY": secrets.token_hex(24),
         "LLM_MODEL": "gemini-3.5-flash-lite",
         "EMBEDDING_MODEL": "gemini-embedding-001",

@@ -32,11 +32,20 @@ Sau khi kéo cập nhật có cấu hình mới, chạy lại configure trước
 | RabbitMQ Management | <http://localhost:15672> |
 | Prometheus, khi bật profile monitoring | <http://localhost:9090> |
 
-Đăng nhập dashboard bằng `ANALYST_API_KEY` hoặc `LEAD_API_KEY` trong `.env`. Khóa
-chỉ lưu trong session storage của tab và không được nhúng vào frontend build.
-RabbitMQ dùng user `fraud` và `RABBITMQ_PASSWORD`. Có thể đổi cổng dashboard bằng
-`DASHBOARD_PORT`. Token theo vai trò hiện đại diện cho từng danh tính demo; triển
-khai nhiều người dùng cần identity provider cấp danh tính cá nhân.
+Đăng nhập dashboard bằng tài khoản/mật khẩu demo được tạo khi chạy configure:
+
+| Tài khoản | Mật khẩu ban đầu | Vai trò |
+| --- | --- | --- |
+| `analyst` | `Analyst@123` | Fraud Analyst |
+| `lead` | `Lead@123` | Risk Lead |
+
+Đổi `ANALYST_PASSWORD` / `LEAD_PASSWORD` trong `.env`, rồi chạy
+`docker compose up -d auth-setup case-api` để cập nhật mật khẩu; phiên cũ của
+tài khoản được đổi mật khẩu sẽ bị thu hồi. Database lưu salted password hash,
+phiên đăng nhập dùng cookie HttpOnly có thời hạn tám giờ, có thể đăng xuất và
+thu hồi; trình duyệt không lưu API key. Các API key vẫn phục vụ simulator,
+monitoring và kiểm thử tự động. RabbitMQ dùng user `fraud` và `RABBITMQ_PASSWORD`.
+Có thể đổi cổng dashboard bằng `DASHBOARD_PORT`.
 
 ## API bất đồng bộ và workflow
 
@@ -130,8 +139,9 @@ npx playwright install chromium
 npm test
 ```
 
-Browser test tạo case riêng, nhận việc và kết thúc inconclusive, kiểm tra audit
-và trích dẫn. [Hướng dẫn vận hành](docs/operations.md) có backup/restore, fault
+Browser test kiểm tra đăng nhập, giữ phiên sau reload, đăng xuất, phân quyền,
+tra cứu qua owner API và tạo case riêng để nhận việc/kết thúc inconclusive có audit.
+[Hướng dẫn vận hành](docs/operations.md) có backup/restore, fault
 tests và phạm vi số đo. Fault test dừng broker/DB/worker, chỉ chạy trên stack local
 cô lập. Restart không cần xóa volume. Compose một máy kiểm chứng chức năng;
 các mục tiêu HA, tải đỉnh và retention trong thiết kế cần nghiệm thu riêng.

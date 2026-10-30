@@ -26,6 +26,7 @@ def create_app(config=None, factory=None):
 
     app = FastAPI(title=f"FraudTriage {config.service}", lifespan=lifespan)
     app.state.factory = sessions
+    app.state.config = config
 
     @app.get("/me")
     def identity(user=Depends(principal)):
@@ -116,6 +117,8 @@ def create_app(config=None, factory=None):
     if config.service == "cases":
         from app.cases.router import router
         app.include_router(router)
+        from app.auth.router import router as auth_router
+        app.include_router(auth_router)
 
     return app
 

@@ -169,18 +169,31 @@ services:
     environment: &cases
       <<: *common
       SERVICE: cases
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
       DATABASE_URL: postgresql+psycopg://cases:${CASES_DB_PASSWORD}@postgres/cases
       ANALYST_API_KEY: ${ANALYST_API_KEY}
       LEAD_API_KEY: ${LEAD_API_KEY}
     depends_on:
       database-setup: {condition: service_completed_successfully}
 
+  auth-setup:
+    <<: *app
+    restart: "no"
+    healthcheck: {disable: true}
+    command: [python, deploy/seed_users.py]
+    environment:
+      <<: *cases
+      ANALYST_PASSWORD: ${ANALYST_PASSWORD:?Run deploy/configure.py}
+      LEAD_PASSWORD: ${LEAD_PASSWORD:?Run deploy/configure.py}
+    depends_on:
+      migrate-cases: {condition: service_completed_successfully}
+
   case-api:
     <<: *app
     ports: ["127.0.0.1:8001:8000"]
     environment: *cases
     depends_on:
-      migrate-cases: {condition: service_completed_successfully}
+      auth-setup: {condition: service_completed_successfully}
 
   case-consumer:
     <<: *app

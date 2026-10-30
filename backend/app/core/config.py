@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     lead_api_key: SecretStr = SecretStr("")
     internal_api_key: SecretStr = SecretStr("")
     scoring_url: str = "http://scoring-api:8000"
+    case_url: str = "http://case-api:8000"
+    session_hours: int = 8
+    session_cookie_secure: bool = False
     gemini_api_key: SecretStr = SecretStr("")
     llm_model: str = "gemini-3.5-flash-lite"
     embedding_model: str = "gemini-embedding-001"
