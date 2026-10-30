@@ -229,4 +229,6 @@ knowledge/index/
 # Frontend dependencies and build output
 node_modules/
 frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
 reports/

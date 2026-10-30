@@ -177,6 +177,15 @@ services:
     depends_on:
       migrate-copilot: {condition: service_completed_successfully}
 
+  dashboard:
+    build: ./frontend
+    image: fraudtriage-dashboard:local
+    restart: unless-stopped
+    ports: ["127.0.0.1:${DASHBOARD_PORT:-8088}:80"]
+    depends_on:
+      case-api: {condition: service_started}
+      ingestion-api: {condition: service_started}
+
   trainer:
     <<: *app
     profiles: [tools]

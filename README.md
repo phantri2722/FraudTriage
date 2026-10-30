@@ -36,7 +36,26 @@ Replay uses 202 + polling and retries the same transaction ID safely:
 `reports/replay.json` measures acceptance-to-scoring latency separately from brief
 generation. Low risk produces no case; unscored produces an exception case.
 
-## Original synchronous ML demo
+## Analyst dashboard
+
+Open `http://localhost:8088` after `docker compose up -d --build`. Sign in with
+`ANALYST_API_KEY` or `LEAD_API_KEY` from your local `.env`. The key stays in the
+current browser tab's session storage and is never built into frontend assets.
+The dashboard provides filtered/paginated queues, original transaction data,
+brief/checklist with source text, evidence limitations, case workflow and audit.
+The nginx container proxies owner APIs on the same origin. Refresh a selected
+case explicitly before submitting again after a version conflict; polling does
+not overwrite an analyst's open form.
+
+```powershell
+cd frontend
+npm ci
+npx playwright install chromium
+npm test
+```
+
+Browser tests exercise the live Docker APIs and Gemini, create an isolated test
+case and close it as inconclusive. They do not change existing analyst cases.
 
 ## Gemini copilot
 
@@ -63,6 +82,8 @@ search with PostgreSQL lexical search using RRF and limits repeated documents.
 
 Provider API references: [embeddings](https://ai.google.dev/api/embeddings),
 [structured output](https://ai.google.dev/gemini-api/docs/structured-output).
+
+## Original synchronous ML demo
 
 ML integration: uses `feature/baseline-model`'s three inputs (`amt`, `category`,
 transaction hour), ordinal category encoding, and HistGradientBoosting pipeline.
