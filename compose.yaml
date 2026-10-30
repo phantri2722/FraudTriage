@@ -110,6 +110,38 @@ services:
     depends_on:
       migrate-scoring: {condition: service_completed_successfully}
 
+  migrate-cases:
+    <<: *app
+    restart: "no"
+    command: [python, deploy/migrate.py]
+    environment: &cases
+      <<: *common
+      SERVICE: cases
+      DATABASE_URL: postgresql+psycopg://cases:${SERVICE_DB_PASSWORD}@postgres/cases
+      ANALYST_API_KEY: ${ANALYST_API_KEY}
+      LEAD_API_KEY: ${LEAD_API_KEY}
+
+  case-api:
+    <<: *app
+    ports: ["127.0.0.1:8001:8000"]
+    environment: *cases
+    depends_on:
+      migrate-cases: {condition: service_completed_successfully}
+
+  case-consumer:
+    <<: *app
+    command: [python, -m, app.worker, cases]
+    environment: *cases
+    depends_on:
+      migrate-cases: {condition: service_completed_successfully}
+
+  case-publisher:
+    <<: *app
+    command: [python, -m, app.worker, publisher]
+    environment: *cases
+    depends_on:
+      migrate-cases: {condition: service_completed_successfully}
+
   trainer:
     <<: *app
     profiles: [tools]

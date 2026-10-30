@@ -23,6 +23,19 @@ functionality, not infrastructure HA. Do not delete volumes to restart services.
 
 Wire contracts: [contracts](contracts/README.md). API schema: `/docs`.
 
+Case API runs on `http://localhost:8001/docs`. Use `ANALYST_API_KEY` or
+`LEAD_API_KEY` as a bearer token. `GET /cases` supports page, page_size,
+priority, status and assignee filters. `POST /cases/{id}/actions` accepts
+`action`, `expected_version`, `reason`, and `outcome` when closing. Claim before
+editing; closing an escalated case requires the lead. Every change is audited
+atomically. Stale writes return 409. These local tokens identify one demo user
+per role; a production identity provider must supply individual user identities.
+
+Replay uses 202 + polling and retries the same transaction ID safely:
+`uv run python simulator/replay.py --limit 200 --concurrency 4`.
+`reports/replay.json` measures acceptance-to-scoring latency separately from brief
+generation. Low risk produces no case; unscored produces an exception case.
+
 ## Original synchronous ML demo
 
 ML integration: uses `feature/baseline-model`'s three inputs (`amt`, `category`,
