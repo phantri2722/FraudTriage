@@ -1,10 +1,9 @@
 """Verify an owner can read its own DB but cannot connect to another owner's DB."""
 
+from app.core.config import settings
 from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
-
-from app.core.config import settings
 
 own = make_url(settings().database_url)
 with create_engine(own).connect() as connection:
