@@ -38,6 +38,32 @@ generation. Low risk produces no case; unscored produces an exception case.
 
 ## Original synchronous ML demo
 
+## Gemini copilot
+
+Set `GEMINI_API_KEY` in the ignored `.env`; defaults are `gemini-3.5-flash-lite`
+and `gemini-embedding-001` (768 dimensions). `docker compose up -d` runs the
+owner migration, embeds the six original simulated playbooks and starts a
+separate copilot worker. Indexing is content-addressed and cached across restarts;
+changed content is activated atomically after a complete successful build.
+Run `docker compose run --rm indexer` after updating playbooks/version, then
+restart the copilot worker when changing model environment configuration.
+
+Brief status and content arrive at the case API by events. Every checklist cites
+retrieved chunk IDs; briefs retain evidence, prompt, model and index snapshots.
+Schema, citation, evidence-path and numeric checks reject unsupported output;
+semantic correctness still needs human review. Provider failure retries with
+backoff, then records `brief_status=failed`; scoring/review continue independently.
+Only transaction amount, category, source timestamp and scoring metadata reach
+Gemini, without transaction ID, identity, coordinates or ground truth labels.
+
+See [playbook provenance](knowledge/playbook/README.md). The authored demo corpus
+must be replaced by the lecturer's Common Knowledge Base for course evaluation.
+It is not an approved bank procedure. The retriever combines pgvector cosine
+search with PostgreSQL lexical search using RRF and limits repeated documents.
+
+Provider API references: [embeddings](https://ai.google.dev/api/embeddings),
+[structured output](https://ai.google.dev/gemini-api/docs/structured-output).
+
 ML integration: uses `feature/baseline-model`'s three inputs (`amt`, `category`,
 transaction hour), ordinal category encoding, and HistGradientBoosting pipeline.
 The deployed model is retrained by `ml/train.py`; Logistic Regression remains a
