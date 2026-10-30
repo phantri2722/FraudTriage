@@ -1,75 +1,93 @@
-"""Replay real Sparkov transactions into an already-running API; no labels sent."""
+"""Replay Sparkov into asynchronous ingestion; report durable scoring latency separately."""
 
 import argparse
 import json
+import os
 import time
 from collections import Counter
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
+import httpx
+import numpy as np
+from dotenv import load_dotenv
 from fraud_ml.features import load_rows, payload
 
 
-def require_ready(url):
-    try:
-        with urlopen(f"{url}/ready", timeout=10) as response:
-            if json.load(response).get("model"):
-                return
-    except HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")
-        raise SystemExit(
-            f"API model is not ready (HTTP {exc.code}): {detail}\n"
-            "Run: uv run --locked python ml/train.py\n"
-            "Then restart the API using: uv run --locked --package fraudtriage-backend "
-            "uvicorn app.main:app --reload\n"
-            "Check the API terminal for the model loading error. "
-            "Use --allow-unscored only to test ML failure fallback."
-        ) from exc
-    except (URLError, TimeoutError) as exc:
-        raise SystemExit(f"Cannot connect to API at {url}. Start the API first. ({exc})") from exc
-    raise SystemExit("API reports model=false. Check model loading in the API terminal.")
+def replay_one(client, row, timeout):
+    body = payload(row)
+    for attempt in range(4):
+        try:
+            response = client.post("/transactions", json=body)
+            if response.status_code in {429, 502, 503, 504}:
+                time.sleep(min(2 ** attempt, 5))
+                continue
+            response.raise_for_status()
+            assert response.status_code == 202, "Use the event-driven API"
+            break
+        except httpx.TransportError:
+            if attempt == 3:
+                raise
+            time.sleep(2 ** attempt)
+    else:
+        raise RuntimeError("Ingestion retry budget exhausted")
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        response = client.get(f"/transactions/{body['transaction_id']}")
+        if response.status_code == 503:
+            time.sleep(.25)
+            continue
+        response.raise_for_status()
+        result = response.json()
+        if result["processing"] in {"scored", "unscored", "invalid"}:
+            return result
+        time.sleep(.05)
+    raise TimeoutError("Scoring polling deadline exceeded")
 
 
 def main():
+    load_dotenv()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--csv", default="datasets/fraudTest.csv")
     parser.add_argument("--limit", type=int, default=200)
     parser.add_argument("--url", default="http://127.0.0.1:8000")
-    parser.add_argument("--delay", type=float, default=0, help="Seconds between requests")
-    parser.add_argument(
-        "--allow-unscored",
-        action="store_true",
-        help="Skip model readiness check to test ML failure fallback",
-    )
+    parser.add_argument("--concurrency", type=int, default=4)
+    parser.add_argument("--timeout", type=float, default=60)
     args = parser.parse_args()
-    if args.limit < 1 or args.delay < 0:
-        parser.error("--limit must be positive and --delay must be nonnegative")
-    args.url = args.url.rstrip("/")
-    if not args.allow_unscored:
-        require_ready(args.url)
-    counts = Counter()
-    errors = Counter()
-    for _, row in load_rows(args.csv, args.limit).iterrows():
-        request = Request(
-            f"{args.url}/transactions",
-            data=json.dumps(payload(row)).encode(),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        try:
-            with urlopen(request, timeout=30) as response:
-                result = json.load(response)
-                counts[result["risk"] or result["processing"]] += 1
+    if min(args.limit, args.concurrency, args.timeout) <= 0:
+        parser.error("limit, concurrency and timeout must be positive")
+    key = os.getenv("INGEST_API_KEY", "")
+    if not key:
+        parser.error("INGEST_API_KEY is required in environment or .env")
+    counts, latencies, errors = Counter(), [], []
+    with httpx.Client(base_url=args.url.rstrip("/"), timeout=10,
+                      headers={"Authorization": f"Bearer {key}"}) as client:
+        client.get("/ready").raise_for_status()
+        rows = [row for _, row in load_rows(args.csv, args.limit).iterrows()]
+
+        def run(row):
+            try:
+                return replay_one(client, row, args.timeout)
+            except Exception as exc:
+                return {"processing": "client_error", "error": type(exc).__name__}
+
+        with ThreadPoolExecutor(max_workers=args.concurrency) as pool:
+            for result in pool.map(run, rows):
+                counts[result.get("risk") or result["processing"]] += 1
+                if "scoring_latency_ms" in result:
+                    latencies.append(result["scoring_latency_ms"])
                 if result.get("error"):
-                    errors[result["error"]] += 1
-        except HTTPError as exc:
-            counts[f"http_{exc.code}"] += 1
-        if args.delay:
-            time.sleep(args.delay)
-    print(json.dumps(dict(counts), indent=2))
+                    errors.append(result["error"])
+    report = {"counts": dict(counts), "errors": dict(Counter(errors)),
+              "scope": "accepted_at to durable scoring; excludes brief latency",
+              "p95_ms": float(np.quantile(latencies, .95)) if latencies else None,
+              "p99_ms": float(np.quantile(latencies, .99)) if latencies else None,
+              "concurrency": args.concurrency}
+    Path("reports").mkdir(exist_ok=True)
+    Path("reports/replay.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(json.dumps(report, indent=2))
     if errors:
-        print("Scoring errors:")
-        print(json.dumps(dict(errors), indent=2))
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
