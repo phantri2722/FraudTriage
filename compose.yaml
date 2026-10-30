@@ -1,0 +1,136 @@
+name: fraudtriage
+
+x-app: &app
+  build: .
+  image: fraudtriage-app:local
+  restart: unless-stopped
+  init: true
+  environment: &common
+    RABBITMQ_URL: amqp://fraud:${RABBITMQ_PASSWORD:?Run deploy/configure.py}@rabbitmq:5672/%2F
+    INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Run deploy/configure.py}
+  volumes:
+    - ./artifacts:/app/artifacts:ro
+  depends_on:
+    postgres: {condition: service_healthy}
+    rabbitmq: {condition: service_healthy}
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_DB: admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run deploy/configure.py}
+      SERVICE_DB_PASSWORD: ${SERVICE_DB_PASSWORD:?Run deploy/configure.py}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./deploy/init-db.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U admin -d admin]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  rabbitmq:
+    image: rabbitmq:4.2-management
+    hostname: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: fraud
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    ports:
+      - 127.0.0.1:15672:15672
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, ping]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  migrate-ingestion:
+    <<: *app
+    restart: "no"
+    command: [python, deploy/migrate.py]
+    environment:
+      <<: *common
+      SERVICE: ingestion
+      DATABASE_URL: postgresql+psycopg://ingestion:${SERVICE_DB_PASSWORD}@postgres/ingestion
+
+  migrate-scoring:
+    <<: *app
+    restart: "no"
+    command: [python, deploy/migrate.py]
+    environment:
+      <<: *common
+      SERVICE: scoring
+      DATABASE_URL: postgresql+psycopg://scoring:${SERVICE_DB_PASSWORD}@postgres/scoring
+
+  ingestion-api:
+    <<: *app
+    ports: ["127.0.0.1:8000:8000"]
+    environment: &ingestion
+      <<: *common
+      SERVICE: ingestion
+      DATABASE_URL: postgresql+psycopg://ingestion:${SERVICE_DB_PASSWORD}@postgres/ingestion
+      INGEST_API_KEY: ${INGEST_API_KEY}
+      ANALYST_API_KEY: ${ANALYST_API_KEY}
+      LEAD_API_KEY: ${LEAD_API_KEY}
+    depends_on:
+      migrate-ingestion: {condition: service_completed_successfully}
+
+  ingestion-publisher:
+    <<: *app
+    command: [python, -m, app.worker, publisher]
+    environment: *ingestion
+    depends_on:
+      migrate-ingestion: {condition: service_completed_successfully}
+
+  scoring-api:
+    <<: *app
+    environment: &scoring
+      <<: *common
+      SERVICE: scoring
+      DATABASE_URL: postgresql+psycopg://scoring:${SERVICE_DB_PASSWORD}@postgres/scoring
+    depends_on:
+      migrate-scoring: {condition: service_completed_successfully}
+
+  scoring-worker:
+    <<: *app
+    command: [python, -m, app.worker, scoring]
+    environment: *scoring
+    depends_on:
+      migrate-scoring: {condition: service_completed_successfully}
+
+  scoring-publisher:
+    <<: *app
+    command: [python, -m, app.worker, publisher]
+    environment: *scoring
+    depends_on:
+      migrate-scoring: {condition: service_completed_successfully}
+
+  trainer:
+    <<: *app
+    profiles: [tools]
+    restart: "no"
+    user: "0:0"
+    command: [python, ml/train.py]
+    volumes:
+      - ./datasets:/app/datasets
+      - ./artifacts:/app/artifacts
+      - ./reports:/app/reports
+    depends_on: {}
+
+  download:
+    <<: *app
+    profiles: [tools]
+    restart: "no"
+    user: "0:0"
+    command: [python, scripts/download_data.py]
+    volumes: ["./datasets:/app/datasets"]
+    depends_on: {}
+
+volumes:
+  postgres-data:
+  rabbitmq-data:

@@ -1,7 +1,7 @@
 [project]
 name = "fraudtriage-backend"
 version = "0.1.0"
-description = "FraudTriage modular monolith API and background worker"
+description = "FraudTriage event-driven APIs and workers"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.115,<1",
@@ -10,6 +10,9 @@ dependencies = [
     "sqlalchemy>=2.0,<3",
     "alembic>=1.14,<2",
     "psycopg[binary]>=3.2,<4",
+    "pika>=1.3,<2",
+    "httpx>=0.28,<1",
+    "prometheus-client>=0.21,<1",
     "fraud-ml",
 ]
 

@@ -1,390 +1,331 @@
 # Kiến trúc FraudTriage
 
-## 1. Quyết định kiến trúc
+> Kiến trúc đích thống nhất: hướng sự kiện, xử lý bất đồng bộ qua message broker.
+> Thay thế lựa chọn modular monolith trước đây. Các thành phần dưới đây là thiết kế cần triển khai, không phải danh sách tính năng đã có trong code.
 
-FraudTriage dùng **Modular Monolith**, chia module theo chức năng. Trong mỗi module,
-luồng xử lý là **Router → Service → Repository**. Một worker riêng tạo Case Brief và
-Investigation Checklist bất đồng bộ. Training và evaluation chạy offline.
+Tài liệu xác định yêu cầu và các giả định vận hành của FraudTriage để lựa chọn kiến trúc hệ thống. Các giả định mô tả tải đầu vào, thời gian đáp ứng, tính nhất quán, mức chịu lỗi và tăng trưởng dữ liệu. Chúng là cơ sở để so sánh phương án thiết kế, không phải mô tả giới hạn của một bản chạy thử. Các con số ngoài đề bài là giả định thiết kế cần được các bên thống nhất và kiểm chứng, không phải năng lực đã được đo.
 
-Thiết kế dành cho nhóm 4 người, ưu tiên tích hợp sớm, kiểm thử được và demo trên
-một máy. Backend và worker dùng chung source; module giao tiếp bằng lời gọi Python.
-Frontend, backend và ML nằm trong một monorepo.
+## 1. Bài toán và phạm vi hệ thống
 
-## 2. Các thành phần
+FraudTriage hỗ trợ chuyên viên nhận biết giao dịch đáng chú ý, sắp xếp thứ tự điều tra và đọc nhanh thông tin liên quan. Giá trị của hệ thống nằm ở việc đưa đúng giao dịch vào diện xem xét trong điều kiện số người điều tra có hạn. Vì vậy, chỉ dự đoán fraud hoặc không fraud là chưa đủ; hệ thống còn phải quản lý mức ưu tiên, hồ sơ điều tra và quyết định của người sử dụng.
+
+Trong phạm vi dự án, hệ thống không kết nối ngân hàng thật, không tự chặn thanh toán, khóa tài khoản hoặc hoàn tiền. Điểm rủi ro cao là lý do để kiểm tra thêm, không phải bằng chứng khẳng định khách hàng gian lận. Quyết định kết luận và đóng hồ sơ thuộc về chuyên viên.
+
+## 2. Yêu cầu cần đáp ứng
+
+### 2.1. Tiếp nhận dữ liệu, chấm điểm và phân luồng
+
+Giao dịch được gửi từ dataset hoặc simulator qua API. Trước khi gọi mô hình, hệ thống phải kiểm tra cấu trúc, kiểu dữ liệu, giá trị thiếu và các ràng buộc như số tiền, thời gian, tọa độ. Dữ liệu sai phải được trả về với trạng thái rõ ràng. Giao dịch chưa chấm điểm được không được mặc định là Low Risk.
+
+Bài toán ML có hai nhãn đích: is_fraud bằng 0 hoặc 1. Mô hình trả về điểm rủi ro, sau đó hệ thống dùng hai ngưỡng để phân Low, Medium và High. Low được ghi nhận kết quả nhưng thông thường không tạo hồ sơ cần review; Medium được đưa vào hàng đợi xem xét; High được ưu tiên điều tra và có thể chuyển cấp. Hai ngưỡng phải chọn trên validation set, cân nhắc chất lượng phát hiện cùng năng lực review và được lưu kèm phiên bản cấu hình.
+
+Nhóm phải tự huấn luyện baseline truyền thống, đánh giá thêm ít nhất một giải pháp ML khác và so sánh với luật đơn giản trên cùng protocol dữ liệu. Nhãn thật, mã giao dịch và thông tin chỉ xuất hiện sau giao dịch không được trở thành tín hiệu để mô hình ghi nhớ kết quả. Nếu bổ sung đặc trưng lịch sử, chỉ được dùng thông tin có thể biết trước thời điểm cần dự đoán.
+
+### 2.2. Điều tra và hỗ trợ bằng LLM
+
+Dashboard phải cho chuyên viên xem hàng đợi, mức ưu tiên, dữ liệu gốc, điểm rủi ro và trạng thái hồ sơ. Chuyên viên có thể ghi nhận nhận định, yêu cầu điều tra thêm, chuyển cấp hoặc kết thúc xử lý mô phỏng. Hệ thống cần lưu người thực hiện, thời gian, lý do và lịch sử thay đổi.
+
+LLM kết hợp truy xuất tài liệu để tạo bản tóm tắt hồ sơ và danh sách bước kiểm tra. Số liệu phải lấy từ dữ liệu giao dịch đã cung cấp; hướng dẫn điều tra phải dẫn được về playbook. Khi thiếu thông tin, bản tóm tắt phải nói rõ giới hạn. LLM không được sửa kết quả ML, tự quyết định nhãn hoặc tự đóng hồ sơ. Việc tạo bản tóm tắt phải chạy tách khỏi đường xử lý scoring để lỗi hoặc độ trễ của dịch vụ LLM không làm mất kết quả phân luồng.
+
+### 2.3. Chất lượng, truy vết và an toàn dữ liệu
+
+Đề bài yêu cầu báo cáo PR-AUC, Precision, Recall, F1 và confusion matrix; Accuracy không phải chỉ số chính vì dữ liệu mất cân bằng. Khả năng xếp hạng được đánh giá thêm bằng Recall@Top1%, Precision@Top1% và số cảnh báo sai trong nhóm 1% giao dịch có điểm cao nhất. Đây là đánh giá offline, không có nghĩa hệ thống online luôn phải đưa đúng 1% giao dịch vào review.
+
+Mục tiêu độ trễ là p95 không quá 500 ms cho validation, ML scoring và routing trong môi trường kiểm thử chung; thời gian tạo brief được đo riêng. Các case trong kiểm thử tích hợp phải truy vết được dữ liệu, phiên bản model và ngưỡng, kết quả phân luồng, nguồn của brief và quyết định của chuyên viên.
+
+## 3. Giả định hệ thống làm cơ sở lựa chọn kiến trúc
+
+### 3.1. Tải đầu vào và mức tăng trưởng
+
+Giả định hệ thống tiếp nhận trung bình 20 giao dịch/giây, có thể tăng lên 200 giao dịch/giây trong 10 phút. Trong ba năm, cần có khả năng tăng năng lực tiếp nhận và xử lý lên khoảng 10 lần bằng bổ sung tài nguyên, giữ nguyên các luồng và hợp đồng nghiệp vụ. Đây là dải tải dùng để thiết kế và lập kế hoạch kiểm thử, không phải số liệu thực tế do đề bài cung cấp. Tải được tính cho toàn hệ thống; cần thử thêm trường hợp một nguồn gửi hoặc một tài khoản chiếm tỷ lệ lớn.
+
+Tải có đỉnh ngắn hạn khiến việc nối trực tiếp mỗi request với một lần inference dễ bị phụ thuộc vào số kết nối và CPU tại thời điểm đó. Vì vậy hệ thống cần hàng đợi bền vững, cơ chế điều tiết tiếp nhận và các worker có thể tăng độc lập. Dung lượng hàng đợi phải tính theo chênh lệch giữa tốc độ đến và tốc độ xử lý trong suốt đợt tải, không chỉ theo số giao dịch trung bình.
+
+### 3.2. Thời gian đáp ứng và cách sử dụng kết quả
+
+Giả định bên gửi chấp nhận hợp đồng bất đồng bộ: nhận mã xác nhận sau khi yêu cầu được lưu bền vững, sau đó lấy kết quả qua API. Hệ thống hỗ trợ điều tra, không nằm trong đường quyết định cho phép thanh toán. Mục tiêu p95 từ lúc tiếp nhận đến lúc lưu kết quả scoring và routing là không quá 500 ms trong dải tải được nghiệm thu, bao gồm thời gian chờ hàng đợi. Mục tiêu nội bộ cho brief là p95 không quá 30 giây khi nhà cung cấp LLM hoạt động trong điều kiện đã thống nhất; brief chậm không được cản trở review.
+
+Giả định này cho phép tách scoring khỏi kết nối HTTP và tách copilot khỏi scoring. Hàng đợi chỉ hấp thụ biến động ngắn hạn; để vẫn đạt 500 ms, năng lực worker và database phải đủ ở tải đỉnh nghiệm thu. Nếu tải vượt dải đã cấp tài nguyên, hệ thống phải công bố trạng thái quá tải hoặc giới hạn tiếp nhận, không âm thầm nhận việc rồi bỏ qua mục tiêu thời gian.
+
+### 3.3. Tính độc lập, thứ tự và dữ liệu lịch sử
+
+Giả định mỗi giao dịch có ID ổn định do nguồn gửi cấp; nguồn có thể retry và thông điệp có thể trùng hoặc đến muộn. Không cần thứ tự toàn cục giữa các tài khoản. Nếu đặc trưng sử dụng lịch sử, hệ thống cần bảo toàn quy tắc cập nhật trong phạm vi một tài khoản và chỉ đọc thông tin đã sẵn có tại thời điểm cần dự đoán. Cần phân biệt thời gian giao dịch với thời gian hệ thống tiếp nhận.
+
+Vì vậy thiết kế dùng khóa chống trùng, dấu vân tay payload và account token khi cần lịch sử. Phân vùng công việc theo tài khoản phải đi cùng cơ chế đồng bộ và chính sách cho dữ liệu đến muộn; không suy ra thứ tự hoàn tất chỉ từ thứ tự thông điệp trong broker. Giả định này loại bỏ sự phụ thuộc vào một worker duy nhất cho toàn bộ hệ thống.
+
+### 3.4. Tính nhất quán và phạm vi giao dịch dữ liệu
+
+Giả định một yêu cầu đã được xác nhận tiếp nhận phải truy vấn lại được. Kết quả scoring và phiên bản model phải nhất quán trong kho scoring; case và audit phải nhất quán trong kho case. Giữa scoring, case và brief có thể có độ trễ đồng bộ ngắn, nhưng trạng thái trung gian phải hiển thị rõ và có thể đối soát. Chỉ được có một case nghiệp vụ cho một giao dịch theo chính sách tạo case, dù sự kiện được giao lại nhiều lần.
+
+Đây là cơ sở chọn transaction cục bộ, transactional outbox và consumer idempotent thay cho giả định giao sự kiện đúng một lần. Không cần transaction phân tán bao trùm LLM, broker và mọi database. Đổi lại, cần theo dõi sự kiện chưa hoàn tất và tiến trình đối soát để tránh trạng thái chờ kéo dài không được phát hiện.
+
+### 3.5. Chịu lỗi và phục hồi
+
+Giả định lỗi một process hoặc một node không được làm mất yêu cầu đã xác nhận và không buộc toàn hệ thống dừng. Mục tiêu thiết kế là không mất dữ liệu đã commit khi hỏng một node trong cấu hình có quorum/replication phù hợp, và khôi phục năng lực phục vụ trong vòng 15 phút đối với sự cố thuộc phạm vi này. Mất toàn bộ vùng triển khai hoặc phá hủy đồng thời mọi bản sao không nằm trong cam kết đó; cần kế hoạch phục hồi thảm họa riêng.
+
+Vì vậy không dùng bộ nhớ của API làm nơi giữ công việc duy nhất. Broker và database phải có bản sao, xác nhận ghi phù hợp, backup và kiểm thử phục hồi. Worker xử lý lại được sau restart, retry có giới hạn và có nơi giữ thông điệp lỗi. Việc mất phản hồi sau commit được giải quyết bằng gửi lại an toàn, không bằng tạo thêm giao dịch mới.
+
+### 3.6. Dung lượng và vòng đời dữ liệu
+
+Giả định dữ liệu giao dịch và scoring cần tra cứu trực tuyến trong 90 ngày; phần cũ hơn được lưu trữ theo chính sách riêng, còn case đang mở phải tiếp tục truy cập được. Ở mức trung bình 20 giao dịch/giây, 90 ngày tương đương khoảng 155,5 triệu giao dịch. Nếu mỗi bản ghi logic chiếm 2 KB, riêng dữ liệu thô đã khoảng 311 GB theo đơn vị thập phân; chỉ mục, WAL, bản sao, backup và brief chưa nằm trong con số này. Kích thước thực cần đo bằng schema được triển khai.
+
+Quy mô này đòi hỏi phân vùng thời gian, chỉ mục theo truy vấn, phân trang và chính sách lưu trữ ngay từ thiết kế. Kho lưu trữ phải có ngân sách tăng theo tải; không mặc định một database nhỏ đáp ứng mãi. Phạm vi khóa duy nhất và khóa phân bố phải được xác định để việc tách tài nguyên lưu trữ sau này không thay đổi hợp đồng nghiệp vụ.
+
+### 3.7. Người dùng, phân quyền và năng lực điều tra
+
+Giả định có khoảng 50 chuyên viên truy cập đồng thời và có thể tăng lên 500 trong dải tăng trưởng. Analyst và Risk Lead có quyền khác nhau; hai người có thể mở cùng một case. Năng lực điều tra hữu hạn và tăng chậm hơn số giao dịch, nên không giả định mọi case đều được xử lý ngay khi tạo.
+
+Vì vậy dịch vụ đọc cần phân trang và khả năng tăng replica, thao tác cập nhật cần kiểm tra phiên bản để tránh ghi đè, còn audit cần lưu cùng thay đổi nghiệp vụ. Hàng đợi case phải ưu tiên theo mức rủi ro, tuổi hồ sơ và quy tắc đã thống nhất. Workload và chất lượng phát hiện là căn cứ đánh giá ngưỡng, không chỉ throughput của ML.
+
+### 3.8. Dịch vụ ngoài, nhãn đánh giá và bảo mật
+
+Giả định LLM có hạn mức, chi phí theo sử dụng và có thể timeout hoặc tạm ngừng. Nhãn thật có thể đến trễ và không sẵn có cho scoring. Dữ liệu giao dịch có thông tin nhạy cảm, trong khi worker brief chỉ cần một phần nhỏ để hỗ trợ điều tra. Quyết định của chuyên viên không mặc nhiên là nhãn thật đã xác minh.
+
+Vì vậy copilot có queue, giới hạn đồng thời và quyền truy cập riêng; chỉ nhận evidence tối thiểu. Training/evaluation chạy tách với quyền đọc nhãn riêng. Mọi kết quả gắn phiên bản dữ liệu, model và cấu hình; secrets không nằm trong mã nguồn. Phân tách này phục vụ cả khả năng vận hành khi dịch vụ ngoài lỗi và yêu cầu kiểm soát rò rỉ dữ liệu.
+
+## 4. Quyết định kiến trúc
+
+FraudTriage sử dụng kiến trúc xử lý bất đồng bộ qua hàng đợi bền vững, với các dịch vụ được tách theo trách nhiệm ngay từ đầu. Các thành phần gồm API tiếp nhận, broker, nhóm worker scoring, dịch vụ quản lý case và truy vấn, nhóm worker copilot, kho dữ liệu nghiệp vụ và môi trường ML offline. Scoring và tạo brief đều là công việc nền, nhưng đi qua các hàng đợi riêng vì thời gian xử lý và cách mở rộng khác nhau. Dashboard theo dõi trạng thái qua API thay vì yêu cầu một kết nối HTTP phải chờ toàn bộ quy trình.
+
+Đây là kiến trúc đích cần triển khai ngay khi xây dựng hệ thống hoàn chỉnh. Không có bước bắt buộc chuyển từ monolith sang microservices hoặc bổ sung broker về sau để đáp ứng tăng tải. Khi nhu cầu tăng trong phạm vi thiết kế, nhóm tăng số replica, số consumer, tài nguyên database và dung lượng lưu trữ; các luồng nghiệp vụ và hợp đồng dữ liệu vẫn giữ nguyên. Các dịch vụ có thể nằm trong cùng monorepo và dùng chung package dữ liệu, nhưng chạy thành các process hoặc container độc lập.
+
+Không kiến trúc nào bảo đảm tăng tải vô hạn mà không điều chỉnh. Cam kết của thiết kế ở đây là giữ nguyên ranh giới thành phần và cơ chế trao đổi khi mở rộng trong một dải tải được kiểm chứng. Thay đổi nghiệp vụ, yêu cầu đồng bộ tức thời hoặc mức tải vượt năng lực của lớp lưu trữ vẫn có thể buộc phải xem lại thiết kế. Do chưa có con số tải mục tiêu từ đề bài, tài liệu không đưa ra cam kết giao dịch mỗi giây thiếu cơ sở.
+
+### 4.1. Sơ đồ thành phần
 
 ```mermaid
 flowchart LR
-    S[Simulator] --> API[FastAPI Backend]
-    UI[React Dashboard] --> API
-    API --> T[Transactions: validation, features, scoring, routing]
-    API --> C[Cases: review, escalation, decisions]
-    API --> B[Copilot: brief status and results]
-    T --> ML[Versioned model artifact]
-    T --> DB[(PostgreSQL)]
-    C --> DB
-    B --> DB
-    DB --> W[Brief worker: durable jobs]
-    W --> R[Hybrid search: BM25 + vector + RRF]
-    R --> LLM[LLM: grounded brief]
-    W --> DB
-    TRAIN[Offline training and evaluation] --> ML
+    SIM[Simulator] --> API[Ingestion API]
+    API --> IDB[(Ingestion DB + outbox)]
+    IDB --> IP[Outbox publisher]
+    IP --> MQ[RabbitMQ]
+    MQ --> SW[Scoring workers]
+    ART[Versioned model artifact] --> SW
+    SW --> SDB[(Scoring DB + outbox)]
+    SDB --> SP[Outbox publisher]
+    SP --> MQ
+    MQ --> CC[Case event consumer]
+    CC --> CDB[(Case DB + audit + outbox)]
+    CDB --> CP[Outbox publisher]
+    CP --> MQ
+    MQ --> CW[Copilot workers]
+    CW --> KB[Playbook retrieval]
+    CW --> LLM[LLM provider]
+    CW --> BDB[(Brief DB + outbox)]
+    BDB --> BP[Outbox publisher]
+    BP --> MQ
+    UI[Analyst dashboard] --> Q[Query and case APIs]
+    Q --> OWN[Owner APIs / event-fed read models]
+    OFF[Offline training and evaluation] --> ART
 ```
 
-| Thành phần | Công nghệ | Trách nhiệm |
-| --- | --- | --- |
-| Backend | FastAPI, Pydantic | API, validation, scoring, routing, workflow |
-| Database | PostgreSQL, SQLAlchemy, Alembic | Lưu dữ liệu, migration, durable jobs |
-| Frontend | React, TypeScript, Vite | Dashboard, queue, hồ sơ và thao tác analyst |
-| ML | scikit-learn, pandas | Baseline, mô hình thứ hai, features, evaluation |
-| Copilot worker | Python, dùng chung package backend | Retrieval, LLM, grounding, retry |
-| Retrieval | Hybrid search: BM25 + vector similarity, hợp nhất bằng RRF | Truy xuất playbook theo từ khóa và ngữ nghĩa, giữ nguồn từng đoạn |
-| Demo | Docker Compose | Chạy các thành phần cùng nhau |
+Scoring, case và copilot sử dụng các queue và loại sự kiện riêng, không cùng nhận
+mọi thông điệp. API đọc truy cập qua dịch vụ sở hữu hoặc read model đã được cập nhật
+bằng sự kiện; không đọc tùy tiện bảng nội bộ bằng credentials của dịch vụ khác.
+Các kho có thể đặt trên cùng cụm PostgreSQL ban đầu nhưng có schema/database và
+quyền sở hữu riêng. Chuyển kho sang tài nguyên riêng không thay hợp đồng nghiệp vụ.
 
-Đây là kiến trúc đích. Setup ban đầu chỉ tạo uv workspace, package backend, package ML
-và API liveness `/health`. Database, worker, frontend và các module nghiệp vụ sẽ được
-triển khai theo từng mốc; `/health` chưa chứng minh database hay model sẵn sàng.
 
-## 3. Tổ chức source
+## 5. Thành phần và trách nhiệm
+
+### 5.1. API tiếp nhận và hợp đồng bất đồng bộ
+
+API kiểm tra schema và các ràng buộc đầu vào, xác thực bên gửi, áp dụng hạn mức rồi ghi yêu cầu vào kho tiếp nhận. Cùng một transaction ghi thêm bản ghi outbox để chuyển công việc sang broker. Sau khi dữ liệu đã commit bền vững, API trả HTTP 202 cùng transaction ID và địa chỉ tra cứu trạng thái. HTTP 202 chỉ có nghĩa đã tiếp nhận, không có nghĩa đã chấm điểm hoặc giao dịch hợp lệ về mặt gian lận.
+
+Mỗi yêu cầu có khóa chống trùng và dấu vân tay nội dung. Nếu client gửi lại cùng khóa và cùng payload, API trả về bản ghi đã tồn tại; nếu cùng khóa nhưng payload khác thì báo xung đột. Unique constraint trong database xử lý trường hợp trùng đồng thời. Một outbox publisher chuyển các bản ghi đã commit sang broker và thử lại khi broker gián đoạn. Chỉ đánh dấu đã gửi sau khi nhận xác nhận bền vững từ broker; nếu gửi lại do mất xác nhận, consumer vẫn phải xử lý an toàn.
+
+API không giữ hàng đợi nghiệp vụ chỉ trong RAM. Khi kho tiếp nhận không ghi được hoặc hệ thống đã vượt hạn mức lưu trữ và backlog được phép, API không trả xác nhận thành công giả. Phản hồi lỗi tạm thời cần chỉ rõ chính sách retry để simulator không gửi lặp vô hạn. Các replica API nằm sau bộ cân bằng tải và dùng cùng hợp đồng chống trùng.
+
+### 5.2. Broker và các hàng đợi công việc
+
+Broker được chọn là RabbitMQ với quorum queue cho các luồng cần độ bền. Hệ thống có hàng đợi scoring, hàng đợi tạo brief và nơi lưu thông điệp không xử lý được sau số lần thử cho phép. Trong môi trường đánh giá độ sẵn sàng, broker cần triển khai nhiều node trên các miền lỗi phù hợp; một broker chạy đơn lẻ chỉ chứng minh luồng xử lý, không chứng minh khả năng chịu lỗi hạ tầng.
+
+Thông điệp chứa ID, phiên bản schema, thông tin tương quan và snapshot tối thiểu cần thiết. Consumer xác nhận hoàn tất sau khi đã ghi kết quả bền vững. Thiết kế chấp nhận thông điệp được giao ít nhất một lần, vì vậy mọi consumer phải có cơ chế chống xử lý trùng. Retry có backoff, giới hạn số lần thử và phân biệt lỗi tạm thời với dữ liệu không hợp lệ. Thông điệp lỗi được giữ để truy vết và phát lại có kiểm soát.
+
+Hàng đợi scoring không xếp ưu tiên theo mức High trước khi có score, vì lúc đó hệ thống chưa biết mức rủi ro. Ưu tiên High được áp dụng cho case và công việc hỗ trợ điều tra sau scoring. Khi một queue gần đạt giới hạn throughput đã đo, có thể chia các queue cùng loại theo khóa phân vùng được định nghĩa sẵn; không thay đổi vai trò của API, broker hoặc worker.
+
+### 5.3. Worker chấm điểm và phân luồng
+
+Mỗi scoring worker nạp artifact tin cậy khi khởi động, kiểm tra phiên bản đặc trưng và cấu hình ngưỡng rồi nhận công việc từ broker. Worker dùng package fraud_ml chung cho biến đổi đặc trưng và inference. Kết quả gồm score, mức Low/Medium/High, feature snapshot, phiên bản model, phiên bản ngưỡng và thời gian xử lý. Những metadata này phải đi theo kết quả để việc thay model không làm mất khả năng giải thích lần chấm điểm cũ.
+
+Cấu hình mô hình ban đầu có thể dùng HistGradientBoostingClassifier với số tiền, danh mục và giờ giao dịch như baseline đang thử nghiệm. Kiến trúc không phụ thuộc riêng vào thuật toán này: worker nhận dữ liệu qua hợp đồng ổn định và xuất kết quả theo schema đã thống nhất. Training hoặc lựa chọn ngưỡng không diễn ra trong request hay trong lúc xử lý một giao dịch.
+
+Worker ghi kết quả và sự kiện hoàn tất vào outbox của kho scoring trong cùng transaction, sau đó mới xác nhận thông điệp đầu vào. Khóa duy nhất theo transaction ID và phiên bản lần chạy giúp một lần giao lại không tạo thêm kết quả nghiệp vụ. Chấm điểm lại bằng model mới phải là thao tác có ID lần chạy rõ ràng, không bị nhầm với retry. Consumer phía case cũng áp dụng khóa duy nhất để sự kiện trùng không tạo nhiều hồ sơ.
+
+Giao dịch không đủ dữ liệu hoặc inference thất bại được ghi invalid hoặc unscored theo loại lỗi và được chuyển sang xử lý ngoại lệ. Không gán Low Risk để làm sạch hàng đợi. Nếu lỗi có thể khắc phục, hệ thống thử lại có giới hạn; nếu artifact lỗi trên nhiều worker, cần dừng nhận việc ở nhóm phiên bản đó và cảnh báo thay vì liên tục tạo cùng một thất bại.
+
+### 5.4. Case, dashboard và quyết định của chuyên viên
+
+Dịch vụ case nhận sự kiện scoring hoàn tất, cập nhật trạng thái tra cứu và tạo case cho Medium hoặc High. Case, dấu đã xử lý sự kiện và job brief được ghi nhất quán trong kho case. Low vẫn có scoring record nhưng không tạo case review thông thường. Một giao dịch có thể đã chấm điểm xong nhưng case chưa hiện trong khoảng ngắn do truyền sự kiện; giao diện phải thể hiện trạng thái đang đồng bộ thay vì báo mất giao dịch.
+
+API đọc phục vụ dashboard, lọc theo mức ưu tiên, trạng thái và người phụ trách, luôn có phân trang. Thao tác ghi chú, chuyển cấp và đóng case đi qua dịch vụ case để kiểm tra quyền và trạng thái. Dùng khóa phiên bản hoặc cập nhật có điều kiện để tránh hai analyst ghi đè quyết định của nhau. Audit được lưu cùng thay đổi nghiệp vụ. LLM không có quyền cập nhật score, routing hoặc đóng case.
+
+### 5.5. Worker copilot và kho kiến thức
+
+Worker copilot đọc hàng đợi brief độc lập, lấy evidence đã được tối thiểu hóa và truy xuất playbook. Có thể kết hợp BM25 với vector search, hợp nhất kết quả bằng RRF nếu đánh giá cho thấy cải thiện so với tìm kiếm đơn lẻ. Playbook, chunks và index có phiên bản; brief lưu document ID, chunk ID, prompt, model và evidence snapshot.
+
+LLM chỉ tạo bản tóm tắt và checklist từ thông tin được cung cấp. Worker kiểm tra cấu trúc, nguồn và số liệu trước khi lưu; những kiểm tra này không thay thế đánh giá nội dung bằng rubric. Timeout hoặc rate limit của nhà cung cấp chỉ làm brief chờ hoặc thất bại, không chặn scoring hay analyst review. Số worker copilot và giới hạn gọi dịch vụ được cấu hình riêng, tránh tăng đồng thời vượt ngân sách hoặc quota.
+
+### 5.6. Kho dữ liệu, quyền sở hữu và ML offline
+
+Dùng PostgreSQL cho dữ liệu nghiệp vụ và một kho đối tượng cho artifact, báo cáo lớn và dữ liệu lưu trữ dài hạn. Kho tiếp nhận, kho scoring và kho case có quyền sở hữu riêng; có thể dùng các database hoặc schema tách biệt trên cùng cụm ở quy mô đầu. Dịch vụ không trực tiếp sửa bảng của nhau. Trao đổi trạng thái qua sự kiện hoặc API công khai giúp có thể chuyển từng kho sang cụm riêng khi cần mà vẫn giữ ranh giới kiến trúc.
+
+Các bản ghi lớn được phân vùng theo thời gian theo chính sách đã định nghĩa, với khóa chống trùng nằm trong phạm vi được quản lý nhất quán. Không mặc định unique constraint cục bộ trên từng partition sẽ bảo đảm ID duy nhất toàn hệ thống; có thể cần bảng đăng ký ID riêng. Dashboard dùng chỉ mục và read model phù hợp, tránh quét toàn bộ lịch sử. Read replica chỉ phục vụ truy vấn chấp nhận trễ; thao tác cần đọc ngay kết quả vừa ghi phải đi tới primary hoặc áp dụng cơ chế đọc nhất quán.
+
+Training và evaluation chạy offline với quyền riêng, không chiếm tài nguyên scoring đang phục vụ. Nhãn thật đến trễ được ghép với prediction trong môi trường đánh giá; API và worker brief không truy cập kho nhãn. Artifact phát hành có checksum, schema, metadata môi trường và các kiểm tra tương thích. Triển khai model mới theo phiên bản có thể quay lui; khi nhiều phiên bản tồn tại trong đợt cập nhật, chính sách gán phiên bản phải rõ và được ghi ở từng kết quả.
+
+## 6. Luồng xử lý xuyên suốt
+
+Bước 1: simulator gửi giao dịch; API xác thực, kiểm tra cấu trúc, chống trùng và ghi yêu cầu cùng outbox. Client nhận mã tiếp nhận sau commit và có thể tra cứu trạng thái.
+
+Bước 2: publisher chuyển yêu cầu sang hàng đợi scoring. Worker lấy công việc, tạo đặc trưng, chạy ML, áp dụng hai ngưỡng và ghi kết quả cùng sự kiện hoàn tất. Nếu worker dừng trước khi xác nhận, công việc được giao lại và khóa chống trùng ngăn tạo kết quả lặp.
+
+Bước 3: dịch vụ case nhận kết quả. Medium và High sinh case theo mức ưu tiên; Low chỉ được ghi nhận. Dữ liệu lỗi hoặc unscored xuất hiện trong luồng ngoại lệ. Trạng thái không được coi là hoàn tất chỉ vì một thông điệp đã được gửi đi.
+
+Bước 4: job brief được phát sang hàng đợi copilot. Worker truy xuất tài liệu, gọi LLM và lưu bản tóm tắt có nguồn. Trong thời gian này analyst vẫn có thể đọc dữ liệu và xử lý case.
+
+Bước 5: chuyên viên xem xét, ghi quyết định hoặc chuyển cấp qua API có phân quyền. Hệ thống lưu audit. Monitoring theo dõi toàn bộ tiến trình bằng transaction ID và correlation ID, bao gồm thời gian chờ giữa các bước.
+
+## 7. Biện luận về lựa chọn kiến trúc
+
+### 7.1. Tăng tải bằng cách nhân bản các thành phần đã có
+
+Scoring và copilot là các nhóm consumer độc lập ngay từ đầu. Khi số giao dịch tăng, có thể thêm scoring worker mà không làm tăng số lời gọi LLM cho mỗi case; khi brief tồn đọng, thêm worker copilot trong phạm vi quota. API và dịch vụ đọc cũng có thể tăng replica riêng. Cơ chế tiếp nhận, hợp đồng sự kiện và luồng nghiệp vụ không thay đổi theo số replica, nên đây là mở rộng năng lực của cùng kiến trúc.
+
+Hàng đợi hấp thụ đợt tăng tải trong giới hạn dung lượng, giúp tránh việc mọi request tranh tài nguyên inference cùng lúc. Tuy nhiên hàng đợi không tạo ra năng lực xử lý: nếu tốc độ đến duy trì cao hơn tốc độ hoàn tất, backlog vẫn tăng. Monitoring phải đo độ dài và tuổi thông điệp, còn cơ chế giới hạn tiếp nhận phải hoạt động trước khi hết tài nguyên.
+
+### 7.2. Khoanh vùng lỗi và giữ khả năng khôi phục
+
+Outbox giải quyết khoảng trống giữa commit dữ liệu và gửi sự kiện; consumer idempotent xử lý trường hợp giao lại. Nhờ vậy lỗi mạng hoặc worker restart không buộc client tự suy đoán giao dịch đã đi tới đâu. Các bước có trạng thái bền vững và có thể retry riêng. Sự cố LLM không làm đình trệ scoring vì hai nhóm công việc dùng queue và giới hạn tài nguyên khác nhau.
+
+Thiết kế không dựa vào giả định mọi sự kiện được giao đúng một lần. Độ bền còn phụ thuộc cấu hình xác nhận ghi, replication, backup và phục hồi của broker cũng như database. Các điều kiện này phải được cấu hình và kiểm thử, không chỉ suy ra từ tên công nghệ.
+
+### 7.3. Phù hợp với bản chất hỗ trợ điều tra
+
+Đề bài cần phân loại ưu tiên và tạo hồ sơ hỗ trợ con người, không yêu cầu quyết định thanh toán tức thời. Vì vậy hợp đồng tiếp nhận bất đồng bộ phù hợp: người dùng quan tâm giao dịch có được ghi nhận, khi nào có score và case đang ở đâu. Luồng này cho phép xử lý tải lớn mà không giữ request HTTP chờ lâu. Nếu sau này sản phẩm bắt buộc quyết định đồng bộ trong đường thanh toán, đó là thay đổi yêu cầu nền tảng và cần đánh giá lại kiến trúc.
+
+Ranh giới scoring, case và copilot cũng tương ứng với ba trách nhiệm khác nhau: ước lượng rủi ro, quản lý quyết định của con người và giải thích có nguồn. Tách quyền ghi của chúng hạn chế việc một lỗi tạo brief làm thay đổi dữ liệu quyết định. Lưu phiên bản và audit giúp nhóm tái dựng được cơ sở xử lý từng case.
+
+### 7.4. Chi phí phải chấp nhận
+
+Kiến trúc này cần vận hành broker, outbox, worker, trạng thái trung gian và cơ chế theo dõi sự kiện. Nhóm phải kiểm thử dữ liệu trùng, sự kiện đến muộn và lỗi từng bước. Với nhóm bốn người, nên giữ một monorepo, dùng ít loại công nghệ và thống nhất schema sớm. Không cần mỗi dịch vụ có một framework hoặc một pipeline triển khai khác nhau.
+
+Chi phí này được chấp nhận vì yêu cầu thiết kế là có sẵn cơ chế mở rộng ngay từ đầu. Một hệ thống ít giao dịch vẫn chạy được với số replica nhỏ; tăng tải chủ yếu thay đổi số lượng và cấu hình triển khai. Cấu hình một máy chỉ phù hợp kiểm tra chức năng; nghiệm thu độ sẵn sàng phải dùng cấu hình nhiều node và thử lỗi thực tế.
+
+## 8. Điều kiện để mở rộng mà giữ nguyên kiến trúc
+
+Điều kiện đầu tiên là các giao dịch scoring độc lập hoặc có quy tắc quản lý trạng thái rõ ràng. Với ba đặc trưng hiện tại, mỗi giao dịch có thể tính riêng. Nếu bổ sung lịch sử tài khoản, ngay từ hợp đồng cần có account token, thời gian sự kiện và policy cho dữ liệu đến muộn; công việc được phân vùng theo tài khoản và có cơ chế đồng bộ. Không giả định nhiều consumer tự giữ được thứ tự hoàn tất chỉ vì broker giữ thứ tự đầu vào.
+
+Điều kiện thứ hai là quản lý tải ở mọi tầng. Số worker phải phù hợp CPU, bộ nhớ, số kết nối database và hạn mức dịch vụ ngoài. Model được nạp một lần cho mỗi process; có thể gom lô nhỏ nếu thời gian chờ còn trong ngân sách độ trễ. Giới hạn luồng tính toán được cấu hình ở process và đo cùng số worker, tránh tăng process lẫn số luồng thư viện đến mức CPU bị tranh chấp.
+
+Điều kiện thứ ba là lớp dữ liệu có chính sách tăng trưởng. Phải xác định thời hạn lưu, tốc độ tăng dung lượng, backup, phục hồi, phân vùng và giới hạn kết nối. Tách kho theo dịch vụ cho phép chuyển tài nguyên độc lập, nhưng một primary vẫn có giới hạn ghi. Nếu dự kiến cần sharding, phải định nghĩa khóa phân bố và phạm vi nhất quán ngay trong thiết kế dữ liệu; không coi việc thêm replica đọc là giải pháp tăng năng lực ghi vô hạn.
+
+Điều kiện thứ tư là năng lực review. Nhiều worker chỉ làm score xuất hiện nhanh hơn; số analyst không tăng theo số máy. Theo dõi số case mới, tuổi case, lượng tồn và Precision/Recall của tập cần review. Mọi thay đổi ngưỡng dựa trên validation và đánh giá workload, được phê duyệt và có phiên bản; không tự thay đổi theo hidden test hoặc hạ số cảnh báo để che quá tải.
+
+## 9. Kiểm chứng tính phù hợp
+
+Ngân sách p95 không quá 500 ms của đề bài cần đo cho toàn bộ thời gian từ tiếp nhận đến khi kết quả scoring và routing được ghi bền vững, bao gồm thời gian chờ queue. Đo thêm độ trễ API xác nhận tiếp nhận và độ trễ có case để tránh một con số phản hồi HTTP nhanh che đi backlog dài. Brief có số đo riêng. Hệ thống bất đồng bộ không được dùng để bỏ qua mục tiêu độ trễ nghiệp vụ.
+
+Trước khi kết luận đáp ứng, phải thống nhất tải bình thường, tải đỉnh, thời gian kéo dài của đợt tải, dung lượng lưu và yêu cầu phục hồi. Chạy thử trên API thật, ghi cấu hình máy, số replica, phiên bản artifact và dataset. Tăng tải theo bậc, thử tải đột biến và chạy dài để quan sát backlog, CPU, RAM, database, tỷ lệ lỗi và p95/p99. So sánh trước và sau khi thêm worker để biết điểm nghẽn thực sự nằm ở đâu.
+
+Kiểm thử phục hồi cần có: broker gián đoạn, publisher gửi trùng, worker dừng sau khi ghi kết quả nhưng trước khi xác nhận, database tạm lỗi, thông điệp sai schema và LLM timeout. Kết quả mong đợi là không xác nhận giao dịch chưa lưu, không tạo case trùng, không biến unscored thành Low và không mất quyết định analyst. Cần kiểm thử backup/restore cùng giới hạn mất dữ liệu và thời gian phục hồi đã thống nhất.
+
+Đánh giá ML vẫn thực hiện theo protocol chung, tách nhãn khỏi inference, báo cáo chất lượng nhị phân, Top1% và workload ba mức. Độ trễ thấp không bù được chất lượng phát hiện kém; ngược lại, recall cao nhưng tạo quá nhiều cảnh báo cũng không đạt mục tiêu hỗ trợ điều tra. Tính phù hợp của kiến trúc phải được đánh giá bằng cả vận hành và hiệu quả nghiệp vụ.
+
+## 10. Cơ sở lựa chọn và phạm vi áp dụng
+
+Kiến trúc được lựa chọn từ các yêu cầu nghiệp vụ và giả định ở mục 3: tải có đỉnh dẫn đến hàng đợi bền vững; scoring và brief có thời gian xử lý khác nhau dẫn đến các nhóm worker riêng; yêu cầu không mất dữ liệu và chấp nhận retry dẫn đến outbox và xử lý chống trùng; tăng trưởng dữ liệu dẫn đến phân vùng và vòng đời lưu trữ; năng lực điều tra hữu hạn dẫn đến hàng đợi ưu tiên và monitoring workload. Đó là các căn cứ của quyết định thiết kế, độc lập với công nghệ hoặc cấu trúc của một bản triển khai thử nghiệm.
+
+Yêu cầu bắt buộc được đối chiếu từ tài liệu Chủ đề 5, đặc biệt các mục 2, 3, 4 và 5. Các mức tải, thời gian lưu, số người dùng và mục tiêu phục hồi ở mục 3 là giả định thiết kế bổ sung, cần được xác nhận trước nghiệm thu. Nếu các giả định này thay đổi đáng kể, nhóm phải đánh giá lại quyết định liên quan thay vì khẳng định kiến trúc phù hợp trong mọi điều kiện.
+
+## 11. Hợp đồng API và sự kiện
+
+| API đích | Hợp đồng |
+| --- | --- |
+| `POST /transactions` | Trả `202 Accepted` sau commit; gồm ID và đường dẫn tra cứu. Retry cùng key/payload trả bản ghi đã tồn tại, cùng key khác payload trả xung đột |
+| `GET /transactions/{id}` | Trạng thái `accepted`, `processing`, `scored`, `invalid` hoặc `unscored`; score/routing/version khi có |
+| `GET /cases` | Queue phân trang, lọc priority/status/assignee |
+| `GET /cases/{id}` | Hồ sơ, audit được phép xem và trạng thái brief |
+| API thao tác case | Nhận việc, ghi chú, chuyển cấp, đóng; kiểm tra quyền và phiên bản để tránh ghi đè |
+| `GET /health`, `GET /ready` | Liveness/readiness riêng theo vai trò; worker chưa nạp model hợp lệ không nhận scoring job |
+
+Độ trễ trả 202 không được dùng thay độ trễ nghiệp vụ tới kết quả routing.
+Readiness ingestion xét khả năng lưu bền vững và giới hạn backlog, không phụ thuộc
+trực tiếp LLM. Case và brief có trạng thái riêng với scoring.
+
+Envelope sự kiện tối thiểu: `event_id`, `event_type`, `schema_version`,
+`occurred_at`, `transaction_id`, `correlation_id`, `causation_id` và payload hoặc
+tham chiếu snapshot. Không chứa secrets hoặc nhãn ground truth. Thống nhất timezone,
+encoding và chính sách tương thích schema; sự kiện không hỗ trợ phải cách ly.
+
+Các sự kiện chính: transaction accepted, scoring completed/failed, brief
+requested/completed/failed. Bên tạo brief lưu kết quả và outbox trong cùng transaction;
+case service nhận sự kiện hoàn tất để cập nhật read model. Publisher chỉ đánh dấu
+đã gửi sau confirm; consumer lưu inbox cùng thay đổi nghiệp vụ rồi mới ack.
+Unique constraint nghiệp vụ vẫn cần ngay cả khi có inbox theo event ID.
+
+Scoring run có ID riêng; re-score theo model mới là yêu cầu mới có chủ đích,
+không phải retry của lần cũ. Case có khóa duy nhất theo chính sách nghiệp vụ.
+Không dùng transaction phân tán bao trùm PostgreSQL, broker và LLM.
+
+## 12. Tổ chức mã nguồn và phân công
 
 ```text
 FraudTriage/
-├── pyproject.toml                 # uv workspace và công cụ phát triển
-├── uv.lock                        # Lockfile chung, commit vào Git
-├── .python-version                # Python 3.12
-├── backend/
-│   ├── pyproject.toml
-│   ├── app/
-│   │   ├── main.py
-│   │   ├── worker.py
-│   │   ├── core/                 # Config, database, security, logging
-│   │   ├── auth/
-│   │   ├── transactions/
-│   │   ├── cases/
-│   │   ├── copilot/
-│   │   └── monitoring/
-│   ├── migrations/
-│   └── tests/
+├── backend/app/
+│   ├── ingestion/       # API nhận giao dịch, idempotency, outbox
+│   ├── scoring/         # Consumer, scoring orchestration, routing
+│   ├── cases/           # Consumer, API, workflow, audit, read model
+│   ├── copilot/         # Consumer, evidence, retrieval, LLM, brief
+│   ├── auth/            # Identity, roles, dependencies
+│   ├── monitoring/      # Metrics và evaluation adapters có quyền riêng
+│   └── core/            # Config, DB/client utilities, logging
+├── contracts/           # API/event schemas; không chứa nghiệp vụ dùng chung
+├── ml/fraud_ml/         # Features, pipeline, predictor
+├── ml/train.py          # Training/evaluation offline
 ├── frontend/
-├── ml/
-│   ├── pyproject.toml
-│   ├── fraud_ml/                  # Features/pipeline/predictor dùng chung
-│   ├── train.py
-│   ├── evaluate.py
-│   ├── select_thresholds.py
-│   ├── notebooks/
-│   └── tests/
 ├── simulator/
 ├── knowledge/playbook/
-├── configs/                      # Training, routing, retrieval, prompts có phiên bản
-├── datasets/                     # Không commit dữ liệu lớn
-├── artifacts/                    # Model, preprocessing, metadata
-├── reports/
-├── deploy/
-├── docs/
-├── compose.yaml
-└── .github/workflows/ci.yml
+├── configs/             # Model, routing và retrieval policies có phiên bản
+├── deploy/              # Entrypoints, Compose, resources, migrations
+└── docs/
 ```
 
-Cây trên là cấu trúc đích; chỉ tạo file/module khi có chức năng để triển khai.
+Đây là cấu trúc đích. Mỗi service có entrypoint API/consumer/publisher phù hợp;
+không nhất thiết phải có repository hoặc interface khi chưa cần. Router → Service
+→ Repository áp dụng trong từng dịch vụ; consumer gọi application service tương tự.
+Ranh giới giữa dịch vụ là API/sự kiện, không phải lời gọi Python xuyên process.
+`fraud_ml` không tự truy vấn database hoặc quản lý case; scoring service sở hữu
+chính sách routing và orchestration. Logic so ngưỡng trong predictor hiện tại cần
+được đặt theo ranh giới này khi triển khai kiến trúc đích.
 
-Một module thông thường gồm:
-
-```text
-cases/
-├── router.py          # HTTP, dependency xác thực, request/response
-├── schemas.py         # Pydantic schemas
-├── models.py          # SQLAlchemy models
-├── service.py         # Quy tắc nghiệp vụ, điều phối transaction
-└── repository.py      # Truy vấn database; không tự commit
-```
-
-Service điều phối commit/rollback qua session hoặc unit of work dùng chung. Module
-khác gọi service công khai, không tự sửa bảng hoặc import ORM nội bộ của module.
-`core` chỉ chứa hạ tầng dùng chung, không chứa logic routing hoặc workflow.
-Không bắt buộc tạo interface cho mọi class; tách client bên ngoài để có thể thay thế
-và giả lập lỗi khi kiểm thử. Khi module lớn, tách file theo use case.
-
-## 4. Phạm vi module
-
-Ở đây, **sở hữu** nghĩa là module chịu trách nhiệm chính về dữ liệu và quy tắc của
-chức năng đó. Module khác muốn sử dụng hoặc thay đổi dữ liệu phải gọi qua service
-công khai của module sở hữu.
-
-| Module | Vai trò | Công việc cụ thể | Ví dụ trong hệ thống |
-| --- | --- | --- | --- |
-| `auth` | **Xác định ai đang sử dụng hệ thống và được làm gì.** | Quản lý tài khoản, kiểm tra đăng nhập, cung cấp thông tin người dùng hiện tại và vai trò Analyst/Risk Lead. Cung cấp kiểm tra quyền cho API; service nghiệp vụ vẫn kiểm tra quyền trên hồ sơ/thao tác cụ thể. | Khi một analyst gửi yêu cầu đóng case, hệ thống xác minh người đó đã đăng nhập; module `cases` tiếp tục kiểm tra người đó có quyền đóng hồ sơ và hồ sơ có thể đóng hay không. |
-| `transactions` | **Tiếp nhận giao dịch và xác định mức ưu tiên xem xét.** | Kiểm tra dữ liệu hợp lệ; tránh xử lý lại cùng giao dịch; lấy lịch sử đúng thời điểm; gọi `fraud_ml` để tính features và score; áp dụng ngưỡng Low/Medium/High. Lưu kết quả, gọi `cases` để tạo hồ sơ nếu cần và gọi `copilot` để tạo job brief. | Simulator gửi một giao dịch: module kiểm tra số tiền/thời gian, lấy lịch sử trước đó, gọi model rồi phân luồng. Nếu inference lỗi, ghi `unscored` và đưa vào xử lý ngoại lệ, không coi là Low Risk. |
-| `cases` | **Quản lý công việc điều tra của chuyên viên.** | Quản lý hàng đợi hồ sơ, mức ưu tiên và người phụ trách; hiển thị dữ liệu hồ sơ; lưu ghi chú, yêu cầu điều tra thêm, chuyển cấp và quyết định đóng case. Kiểm tra chuyển trạng thái hợp lệ, ghi ai đã làm gì, lúc nào và vì sao. | Analyst nhận một case High Risk, bổ sung nhận định rồi chuyển cấp cho Risk Lead. Mỗi thao tác được lưu để xem lại; AI không tự đóng case. |
-| `copilot` | **Chuẩn bị bản tóm tắt và gợi ý kiểm tra có nguồn cho analyst.** | Quản lý job tạo brief; chọn dữ liệu được phép gửi LLM; truy xuất playbook bằng BM25 + vector và hợp nhất RRF; tạo brief/checklist; kiểm tra số liệu và nguồn trích dẫn; lưu kết quả, xử lý timeout/retry. | Khi case được tạo, worker lấy các tín hiệu đã có, tìm hướng dẫn phù hợp trong playbook và tạo checklist kèm nguồn. Nếu LLM lỗi, case và kết quả scoring vẫn còn để analyst xử lý. |
-| `monitoring` | **Theo dõi hệ thống có hoạt động ổn định và tạo ra khối lượng công việc phù hợp không.** | Tổng hợp số giao dịch lỗi, phân bố score/risk, thời gian xử lý, lỗi ML/LLM, số case chờ và tuổi case. Theo dõi thay đổi phân bố dữ liệu. Phần evaluation có quyền riêng đối chiếu prediction với nhãn thật đến trễ để đo chất lượng mô hình. | Dashboard cho biết hàng đợi đang tăng, p95 scoring vượt mục tiêu hoặc tỷ lệ dữ liệu thiếu tăng. Khi nhãn thật có sẵn, evaluation tính precision/recall; không đưa nhãn vào scoring hay brief. |
-| `fraud_ml` | **Cung cấp bộ xử lý features và model dùng chung cho training và chạy thực tế.** | Định nghĩa và tính features từ input/history được cung cấp; xây preprocessing pipeline; load artifact, kiểm tra feature schema và tạo score. Không tự lấy lịch sử từ database hoặc quyết định tạo case. Các script training/evaluation nằm bên ngoài package này trong `ml/`. | Cùng một hàm tính số giao dịch trước đó trong một khoảng thời gian được dùng khi huấn luyện và khi backend xử lý giao dịch, giúp tránh hai bên tính features khác nhau. |
-
-**Phân biệt `transactions` và `fraud_ml`:** `transactions` điều phối toàn bộ quá
-trình xử lý một giao dịch trong ứng dụng, bao gồm database, chống trùng và routing.
-`fraud_ml` là package tính toán được `transactions` gọi để tạo features/score; nó
-không biết người dùng, hồ sơ điều tra hoặc API.
-
-**Phân biệt `cases` và `copilot`:** `cases` quản lý công việc và quyết định của con
-người; `copilot` bổ sung thông tin hỗ trợ đọc hồ sơ. Brief không thay đổi score,
-mức ưu tiên hay quyết định xử lý của chuyên viên.
-
-### 4.1. Quy ước file trong module backend
-
-| File | Trách nhiệm | Ranh giới |
-| --- | --- | --- |
-| `router.py` | Khai báo endpoint, nhận dependency xác thực/session, gọi service và trả HTTP response | Không trực tiếp tính score, chuyển trạng thái case hoặc viết truy vấn |
-| `schemas.py` | Định nghĩa request/response, kiểu dữ liệu và validation cấu trúc bằng Pydantic | Không chứa ORM hoặc truy vấn database; không để lộ trường nội bộ qua response |
-| `models.py` | Định nghĩa bảng SQLAlchemy, quan hệ, index và unique constraints | Thay schema qua Alembic; không chứa HTTP/LLM calls |
-| `service.py` | Thực hiện use case, kiểm tra quy tắc nghiệp vụ, điều phối repository/client và transaction | Chỉ tầng điều phối ngoài cùng commit/rollback; service được gọi bên trong không tự commit |
-| `repository.py` | Truy vấn, lọc, phân trang, thêm/cập nhật dữ liệu của module; có thể flush khi cần | Không tự commit hoặc cập nhật bảng thuộc module khác |
-
-Các file dưới đây là **dự kiến**, không yêu cầu tạo đủ ngay từ đầu. Logic ít có thể
-nằm trong `service.py`; chỉ tách file khi có trách nhiệm rõ ràng hoặc cần kiểm thử riêng.
-
-### 4.2. File dự kiến theo từng module
-
-| Module / thư mục | File dự kiến | Nhiệm vụ cụ thể |
-| --- | --- | --- |
-| `auth` | `router.py`, `schemas.py` | Endpoint đăng nhập, thông tin người dùng hiện tại; schema credentials, token và user response |
-| `auth` | `models.py`, `repository.py` | Lưu và truy vấn user, password hash, vai trò, trạng thái tài khoản; không lưu mật khẩu dạng rõ |
-| `auth` | `service.py`, `dependencies.py` | Xác minh đăng nhập; lấy current user; kiểm tra Analyst/Risk Lead và quyền theo từng thao tác; gọi tiện ích hash/token từ `core/security.py` |
-| `transactions` | `router.py`, `schemas.py` | Tiếp nhận giao dịch, xem kết quả processing/scoring; schema đầu vào không chứa ground truth và từ chối trường ngoài contract |
-| `transactions` | `models.py`, `repository.py` | Lưu transaction, input fingerprint, trạng thái, feature snapshot và scoring record; unique transaction ID, truy vấn lịch sử theo tài khoản/thời gian |
-| `transactions` | `service.py` | Điều phối validation → kiểm tra trùng → lấy history → features → inference → routing; gọi service cases/copilot để lưu case/job trong cùng transaction |
-| `transactions` | `validation.py`, `idempotency.py` | Kiểm tra ràng buộc nghiệp vụ, dữ liệu thiếu/sai và thời gian; chuẩn hóa payload/fingerprint, phân biệt retry cùng payload với xung đột ID |
-| `transactions` | `history.py` | Đọc/cập nhật history với giới hạn thời điểm dữ liệu sẵn có, quản lý thứ tự và đồng bộ theo tài khoản; cung cấp history cho `fraud_ml` |
-| `transactions` | `scoring.py`, `routing.py` | Load/cache predictor, kiểm tra artifact/feature schema tương thích và chuẩn hóa lỗi inference; áp dụng ngưỡng Low/Medium/High có phiên bản |
-| `cases` | `router.py`, `schemas.py` | API queue, chi tiết case, phân công, nhận định, chuyển cấp và đóng case; validate payload quyết định của analyst |
-| `cases` | `models.py`, `repository.py` | Lưu case, assignee, notes, quyết định và audit events; truy vấn queue theo risk/score/trạng thái, phân trang và lịch sử xử lý |
-| `cases` | `service.py`, `workflow.py` | Tạo case, kiểm tra quyền/trạng thái, điều phối thao tác; xác định các chuyển trạng thái hợp lệ và yêu cầu lý do/người quyết định |
-| `cases` | `audit.py` | Ghi actor, action, timestamp, lý do và thay đổi trạng thái cùng transaction nghiệp vụ; analyst decision được lưu riêng với ground truth |
-| `copilot` | `router.py`, `schemas.py` | API trạng thái/kết quả brief và yêu cầu retry có phân quyền; schema brief/checklist, factual evidence và citations |
-| `copilot` | `models.py`, `repository.py` | Lưu durable jobs, brief versions, evidence/citation metadata; claim job nguyên tử, lease, số lần retry và lưu kết quả idempotent |
-| `copilot` | `service.py`, `jobs.py` | Tạo job, điều phối tạo brief và lưu kết quả; xử lý lease, timeout, retry/backoff và job thất bại; không giữ transaction mở khi gọi LLM |
-| `copilot` | `evidence.py` | Chuẩn bị snapshot giao dịch, score và tín hiệu đã có căn cứ; che định danh, loại ground truth và giới hạn payload gửi ra ngoài |
-| `copilot` | `indexing.py` | Chia playbook thành chunks có ID/section/version; tạo BM25 index và document embeddings từ cùng tập chunks, lưu index manifest |
-| `copilot` | `retrieval.py` | Tạo query từ evidence, tìm BM25 và vector candidates, hợp nhất bằng RRF, loại trùng và chọn Top-K; ghi metadata và chế độ degraded |
-| `copilot` | `embedding_client.py`, `llm_client.py` | Adapter gọi embedding model/provider và LLM; quản lý timeout, response format và lỗi; không ghi log secrets/payload nhạy cảm |
-| `copilot` | `grounding.py` | Kiểm tra schema output, citation IDs, số liệu đối chiếu evidence và các kết luận ngoài phạm vi; lưu giới hạn kiểm tra, không coi validation tự động là bảo đảm mọi nhận định đúng |
-| `monitoring` | `router.py`, `schemas.py`, `service.py` | API tổng hợp sức khỏe vận hành, chất lượng dữ liệu, phân bố score/routing, workload và latency; giới hạn quyền xem metrics |
-| `monitoring` | `metrics.py`, `repository.py` | Thu thập counters/timers và đọc các thống kê đã được module sở hữu cho phép cung cấp; truy vấn qua giao diện công khai/read model, không tự sửa dữ liệu module khác |
-| `monitoring` | `drift.py` | So sánh phân bố features/scores với reference có phiên bản, tạo tín hiệu cần đánh giá; drift không tự chứng minh chất lượng ML suy giảm |
-| `monitoring` | `evaluation.py`, `labels.py` | Join ground truth đến trễ với prediction để tính chất lượng; phần đọc/ghi nhãn chạy trong evaluation process có quyền riêng, không đăng ký endpoint nhãn hoặc load label store vào API/brief worker |
-| `core` | `config.py`, `database.py` | Đọc settings từ environment, kiểm tra cấu hình; tạo engine/session và cung cấp lifecycle database, không chứa nghiệp vụ |
-| `core` | `security.py`, `logging.py` | Hash password, tạo/xác minh token và tiện ích bảo mật; structured logs, correlation ID, masking; quyền nghiệp vụ cụ thể nằm trong auth/service |
-| Entry points | `main.py`, `worker.py` | Khởi tạo API/register routers/load model và giải phóng tài nguyên; khởi tạo worker loop, nhận job, graceful shutdown và thu hồi lease |
-
-### 4.3. ML, simulator và frontend
-
-| Thư mục | File dự kiến | Nhiệm vụ cụ thể |
-| --- | --- | --- |
-| `ml/fraud_ml` | `features.py` | Định nghĩa feature schema và phép tính features từ giao dịch/history được cung cấp; không truy vấn database hoặc đọc nhãn |
-| `ml/fraud_ml` | `pipeline.py` | Xây preprocessing/model pipeline; training fit trên train, inference chỉ transform/predict |
-| `ml/fraud_ml` | `predictor.py` | Load artifact tin cậy, kiểm tra metadata/schema, xuất score và model version; dùng chung cho offline evaluation và backend |
-| `ml` | `prepare.py`, `split.py` | Kiểm tra dataset, tách input/label, tạo temporal splits và manifest đúng protocol chung |
-| `ml` | `rule_baseline.py`, `train.py` | Chạy rule baseline và huấn luyện baseline ML/model thứ hai, xuất artifact cùng metadata |
-| `ml` | `select_thresholds.py`, `evaluate.py` | Chọn ngưỡng trên validation; báo cáo classification, Top1%, routing workload và false positives trên test |
-| `ml` | `evaluate_retrieval.py`, `evaluate_briefs.py` | Đánh giá BM25/vector/hybrid trên tập truy vấn gán nguồn; kiểm tra grounding và rubric hữu ích của brief; ghi phiên bản dữ liệu/config đánh giá |
-| `simulator` | `replay.py`, `faults.py`, `delayed_labels.py` | Replay theo thời gian/tốc độ chỉ định; tiêm lỗi dữ liệu/dịch vụ; chuyển nhãn trễ tới evaluation store qua luồng riêng, không gửi nhãn vào scoring |
-| `frontend/src/api` | `client.ts`, `transactions.ts`, `cases.ts`, `briefs.ts`, `monitoring.ts` | HTTP client chung và hàm gọi API theo chức năng; xử lý auth/error, không chứa ngưỡng routing hoặc kết luận ML |
-| `frontend/src/pages` | `LoginPage.tsx`, `DashboardPage.tsx`, `CaseDetailPage.tsx`, `MonitoringPage.tsx` | Đăng nhập, queue/filter, hồ sơ và quyết định analyst, hiển thị brief/citations/trạng thái lỗi, dashboard metrics |
-| `frontend/src/components` | `RiskBadge.tsx`, `CaseTable.tsx`, `BriefPanel.tsx`, `DecisionForm.tsx` | UI tái sử dụng; trình bày score đúng ý nghĩa, hiển thị nguồn và thu thập quyết định có lý do |
-
-Các script retrieval/brief evaluation có thể dùng dependency group riêng khi triển khai,
-để package `fraud_ml` dùng cho inference không bắt buộc cài SDK của LLM hoặc notebook.
-
-### 4.4. File cấu hình và kiểm thử
-
-| Vị trí | File dự kiến | Mục đích |
-| --- | --- | --- |
-| `configs` | `training.yaml`, `routing_v1.yaml`, `retrieval_v1.yaml`, `prompts/brief_v1.txt` | Tham số train, ngưỡng validation, tham số hybrid search và prompt có phiên bản; không lưu secrets |
-| `knowledge/playbook` | Tài liệu nguồn, `manifest.json` | Playbook chung được thống nhất, source IDs, phiên bản và checksum phục vụ indexing/truy vết |
-| `backend/tests` | `test_transactions.py`, `test_cases.py`, `test_copilot.py` | Kiểm tra nghiệp vụ, quyền, routing, human oversight, citations và idempotency |
-| `backend/tests` | `test_failures.py`, `test_worker_recovery.py` | Validation/inference errors, LLM timeout, retry và khôi phục job khi worker dừng |
-| `ml/tests` | `test_temporal_features.py`, `test_feature_parity.py`, `test_split_protocol.py` | Chặn future leakage, so sánh features offline/online và xác minh ranh giới split |
-| `migrations` | Alembic revisions | Thay đổi schema có lịch sử và kiểm soát; nằm trong `backend/migrations/` |
-| Root / CI | `compose.yaml`, `.env.example`, `.github/workflows/ci.yml` | Chạy demo, mô tả biến môi trường và chạy lint/kiểm thử đã có bằng lockfile |
-
-## 5. Luồng giao dịch và xử lý lỗi
-
-1. Simulator gửi payload scoring không chứa `is_fraud`. Nhãn được giữ ở luồng
-   evaluation riêng, có thể phát trễ.
-2. API kiểm tra quyền, schema, kiểu dữ liệu, giá trị thiếu và ràng buộc nghiệp vụ.
-3. Kiểm tra transaction ID/idempotency. Gửi lại cùng payload trả kết quả đã có;
-   cùng ID nhưng khác payload bị từ chối. Không tăng history hoặc tạo case hai lần.
-4. Tính features chỉ từ dữ liệu sẵn có trước thời điểm dự đoán; gọi model đã load
-   sẵn trong tiến trình, áp dụng routing config đã chọn trên validation.
-5. Lưu transaction, feature snapshot/version, score, model/config version và routing.
-   Medium/High tạo case và brief job trong cùng database transaction.
-6. Trả kết quả mà không chờ retrieval hoặc LLM.
-7. Worker claim job, lấy evidence tối thiểu cần thiết, hybrid search trên playbook
-   bằng BM25 và vector similarity, hợp nhất bằng RRF, tạo brief, kiểm tra grounding
-   và lưu kết quả kèm nguồn. Dashboard đọc trạng thái/kết quả qua API.
-
-Validation lỗi phải được ghi nhận có giới hạn dữ liệu nhạy cảm và phản hồi rõ ràng.
-Inference lỗi đưa vào trạng thái unscored và luồng xử lý ngoại lệ/manual fallback.
-Nếu database chưa lưu thành công, API trả lỗi; không thông báo đã tiếp nhận bền vững.
-
-| Trục trạng thái | Giá trị dự kiến |
+| Gói công việc | Trách nhiệm |
 | --- | --- |
-| Processing | `invalid`, `unscored`, `scored` |
-| Risk | `null`, `low`, `medium`, `high` |
-| Case | `open`, `investigating`, `escalated`, `closed` |
-| Brief job | `pending`, `running`, `ready`, `failed` |
+| ML, dữ liệu, simulator | Protocol, features, training/evaluation, version artifact/ngưỡng, replay/retry, nhãn trễ |
+| Ingestion, scoring, nền tảng | API/idempotency, broker/outbox, scoring worker, deployment và auth utilities |
+| Case và dashboard | Case consumer/workflow/audit, UI, read model, quyền và concurrency |
+| Copilot | Worker, evidence/retrieval/LLM, brief/citations, retry và rubric |
 
-`invalid`/`unscored` có risk bằng `null`; không dùng score 0 để biểu diễn lỗi.
-Đóng case yêu cầu thao tác người dùng được xác thực và có quyền. ML/LLM không được
-tự chặn giao dịch, khóa tài khoản hoặc quyết định kết quả điều tra.
+Mỗi owner cung cấp migration, metrics và kiểm thử phần mình. Schema và hợp đồng
+tích hợp chốt chung; publisher/inbox dùng utilities chung nhưng transaction nghiệp
+vụ thuộc từng owner. Training không chia tài nguyên phục vụ ngoài kiểm soát.
 
-### Hybrid search cho playbook
+Thứ tự hiện thực hóa cùng kiến trúc: contracts/schema → ingestion/outbox/broker/
+scoring bền vững → case/review/audit → copilot/UI/phân quyền → fault/load testing.
+Không chờ tăng tải mới thêm broker hoặc cơ chế chống trùng.
 
-Luồng retrieval được thực hiện trong worker, ngoài luồng scoring:
+Python 3.12, uv workspace và lockfile chung cho package Python; frontend quản lý
+bằng npm. Không commit dataset lớn, artifacts, virtual environment hoặc secrets.
+Compose một máy phù hợp kiểm tra chức năng; nghiệm thu HA cần topology nhiều node
+và kiểm thử miền lỗi. Quorum queue/replication không tự thay thế backup.
 
-```text
-Evidence đã tối thiểu hóa → Search query
-                            ├── BM25 → Top-N lexical candidates
-                            └── Query embedding → Top-N vector candidates
-                                      ↓
-                         RRF fusion theo chunk ID → Top-K evidence
-                                      ↓
-                           LLM → Grounding validation → Brief
-```
+## 13. Hiện trạng và tài liệu liên quan
 
-- Chia playbook theo mục/đoạn, giữ `document_id`, `chunk_id`, tiêu đề, section và
-  `playbook_version`. Hai nhánh tìm kiếm dùng cùng tập chunks và cùng phiên bản.
-- BM25 tìm từ khóa và thuật ngữ nghiệp vụ; vector similarity tìm nội dung gần nghĩa.
-  Chọn embedding model hỗ trợ ngôn ngữ của playbook và truy vấn, dùng cùng model cho
-  query và document, ghi lại model/version trong metadata của index.
-- Hợp nhất bằng Reciprocal Rank Fusion (RRF): với mỗi chunk, cộng
-  `1 / (rank_constant + rank)` trên các danh sách có chứa chunk đó, rank bắt đầu từ 1.
-  Không cộng trực tiếp BM25 score với cosine similarity vì chúng khác thang đo.
-- Loại trùng theo chunk ID, chỉ lấy Top-K trong giới hạn context. Version hóa
-  tokenizer/chunking, embedding model, Top-N, Top-K và RRF rank constant trong
-  `configs/retrieval_v1.yaml` khi triển khai. Chọn tham số trên tập truy vấn development.
-- Với playbook nhỏ, BM25 và exact vector search có thể chạy trong bộ nhớ worker;
-  lưu index tại `knowledge/index/` (đã gitignore). Chưa cần thêm search service.
-  Đây là lựa chọn triển khai ban đầu; embedding provider sẽ được chốt khi tích hợp.
-- Brief lưu chunk IDs, nội dung nguồn hoặc snapshot tham chiếu bất biến, thứ hạng
-  từng nhánh, RRF score và retrieval/index version. Điểm retrieval không phải bằng
-  chứng xác nhận gian lận, cũng không thay thế kiểm tra grounding.
-- Nếu một nhánh lỗi, ghi nhận chế độ degraded và có thể dùng nhánh còn lại theo
-  policy đã cấu hình. Nếu không có nguồn phù hợp, trả trạng thái thiếu căn cứ;
-  không tạo hướng dẫn điều tra như thể có nguồn. Không ảnh hưởng scoring/routing.
-- Đánh giá BM25-only, vector-only và hybrid trên cùng tập truy vấn được gán đoạn
-  liên quan; báo cáo Recall@K, chất lượng trích dẫn và latency retrieval riêng.
+Code hiện tại có validation, ML scoring và Low/Medium/High trong luồng gọi trực tiếp,
+chưa có đầy đủ broker, outbox, database nghiệp vụ, case và copilot như thiết kế này.
+README hiện hướng dẫn chạy luồng đó. Khi triển khai API bất đồng bộ phải cập nhật
+client sang 202 + tra cứu trạng thái, không âm thầm giữ giả định trả score ngay.
 
-Các file dự kiến trong `copilot`: `indexing.py` (chuẩn bị chunks/index),
-`retrieval.py` (BM25, vector search và RRF), `llm_client.py` và `grounding.py`.
-Hiện đây là thiết kế; chưa có retrieval implementation hoặc dependency embedding.
-
-## 6. Durable jobs và concurrency
-
-Job được lưu cùng case trong PostgreSQL. Worker claim job nguyên tử, có thể dùng
-`FOR UPDATE SKIP LOCKED`, và lưu lease expiration để thu hồi job khi tiến trình chết.
-Không giữ database transaction mở trong lúc gọi LLM. Có timeout, số lần retry tối đa,
-backoff và trạng thái failed có thể quan sát/retry thủ công.
-
-Worker có thể chạy lại một job sau lỗi, nên việc lưu kết quả phải idempotent theo
-case/evidence/prompt version. LLM có thể bị gọi lại; không cam kết exactly-once hoặc
-không phát sinh chi phí API trùng. Nếu thêm message broker sau này, dùng transactional
-outbox thay vì lưu database rồi gửi message độc lập.
-
-Phiên bản đầu replay tuần tự và scoring bằng một API process để dễ kiểm soát history.
-Cần quy định thứ tự giao dịch cùng timestamp, event time/received time và xử lý dữ liệu
-đến muộn. Một API process vẫn có thể xử lý request đồng thời; phải serialize cập nhật
-history theo tài khoản, hoặc từ chối concurrency trong chế độ replay đầu tiên. Trước
-khi mở rộng nhiều process, bổ sung cơ chế đồng bộ/partition theo tài khoản.
-
-## 7. ML và evaluation
-
-- Dùng train/validation/test protocol chung được thống nhất; không tự mặc định hai
-  file CSV tải về đã tương ứng hoàn toàn với protocol yêu cầu.
-- Rule baseline, Logistic Regression và ít nhất một model khác dùng cùng split.
-- Chỉ fit preprocessing/resampling trên training. Dùng chung `fraud_ml` để giảm
-  sai lệch features giữa training và inference; kiểm tra parity bằng replay.
-- Historical features chỉ đọc các bản ghi có thể biết trước giao dịch. Mỗi split
-  cần policy khởi tạo history rõ ràng; không truyền trạng thái test vào training.
-- Chọn classification/routing thresholds trên validation; lưu cấu hình có phiên bản.
-- Đánh giá PR-AUC (ghi rõ cách tính), Precision, Recall, F1, confusion matrix và
-  Recall/Precision@Top1%. Top1% là benchmark offline, độc lập với routing online.
-- Artifact gồm model, preprocessing, feature schema/version, split/data version,
-  routing config tương thích, metrics và phiên bản môi trường huấn luyện.
-- Phân biệt model score và xác suất đã calibration; không gọi score là xác suất thật.
-
-## 8. Privacy, traceability và monitoring
-
-Ground truth dùng cho evaluation có quyền truy cập riêng; API scoring và worker brief
-không được đọc. Nhận định analyst được lưu riêng, không tự trở thành ground truth.
-Token hóa định danh phục vụ nhóm lịch sử; không dùng số thẻ/tên/địa chỉ làm feature
-mặc định. UI/log che định danh, LLM chỉ nhận evidence đã tối thiểu hóa.
-
-Lưu transaction ID, data/feature/model/config version, score/routing, case history,
-người thao tác và thời gian. Brief lưu evidence snapshot, prompt/LLM/playbook version,
-document/chunk IDs, retrieval/index/embedding version và kết quả kiểm tra grounding.
-Worker chỉ được cập nhật job/brief;
-không được thay score/routing hoặc đóng case.
-
-Secrets lấy từ biến môi trường hoặc secret store; không commit `.env`. Metrics gồm
-validation failure, inference failure, routing distribution, queue size, tuổi case,
-job retries, LLM errors và latency. Đo p95 validation → scoring → routing riêng với
-latency brief, theo môi trường kiểm thử chung; mục tiêu scoring là ≤ 500 ms.
-
-## 9. Phân công và lộ trình
-
-Phân công theo **4 gói công việc có mục tiêu tương đương về effort**. Mỗi người chịu
-trách nhiệm phát triển, kiểm thử, tài liệu và demo phần mình; integration được chia
-cụ thể, không dồn cho một người ở cuối dự án. Thành viên 3 làm cả backend cases và
-frontend nên được thành viên 2 hỗ trợ phần xác thực/database dùng chung và thành viên 4 cung
-cấp component hiển thị brief. Theo dõi effort thực tế ở từng mốc để điều chỉnh task.
-
-| Thành viên | Gói công việc chính | Phạm vi triển khai và tích hợp | Kết quả bàn giao / kiểm thử |
-| --- | --- | --- | --- |
-| **Thành viên 1** | **ML, dữ liệu và simulator** | Package `fraud_ml`; chuẩn bị dữ liệu, temporal split, rule baseline, baseline ML và model thứ hai, chọn ngưỡng; replay theo thời gian, điều chỉnh tốc độ, tiêm lỗi và nhãn trễ. Phụ trách metrics chất lượng ML/data drift và evaluation có quyền riêng. | Artifact + feature schema + routing config có phiên bản; báo cáo classification/Top1%/routing; simulator; kiểm thử leakage và parity offline/online cùng thành viên 2. |
-| **Thành viên 2** | **Backend giao dịch và nền tảng chạy** | `transactions`, `auth`, `core`; validation, idempotency, history, tích hợp predictor và routing; auth/RBAC, database/session, API lifecycle. Thiết lập Compose và CI ban đầu, tổng hợp migrations do từng owner viết; metrics latency/lỗi scoring. | API giao dịch và đăng nhập; luồng scoring lưu bền vững; môi trường chạy chung; kiểm thử dữ liệu lỗi, giao dịch trùng, inference failure và phân quyền. |
-| **Thành viên 3** | **Case workflow và giao diện analyst** | Backend `cases` và frontend chính: đăng nhập, dashboard/queue, chi tiết case, phân công, ghi chú, chuyển cấp, đóng case và audit. Tích hợp brief panel do thành viên 4 cung cấp; API/thống kê workload và màn hình monitoring dùng metrics từ các owner. | Luồng review đầy đủ từ UI tới database; queue/filter/pagination; kiểm thử chuyển trạng thái, human oversight, audit và thao tác UI quan trọng. |
-| **Thành viên 4** | **Copilot, hybrid retrieval và worker** | `copilot`, `worker.py`; durable jobs, lease/retry, evidence minimization, indexing, BM25 + vector + RRF, LLM client và grounding. Làm component `BriefPanel` hiển thị checklist/citations/trạng thái và metrics lỗi/latency brief. | Brief có nguồn và rubric đánh giá; bộ đánh giá retrieval; worker khôi phục sau lỗi; kiểm thử timeout/retry, chống ghi brief trùng, bảo vệ dữ liệu và component brief. |
-
-**Phối hợp để tránh chồng chéo:**
-
-- Thành viên 1 sở hữu công thức features và artifact; thành viên 2 sở hữu đọc/cập nhật history
-  trong database và tích hợp inference. Cùng chốt input/output contract trước khi code.
-- Thành viên 2 thiết lập kết nối và cơ chế migration; mỗi owner tự viết migration cho
-  bảng mình sở hữu. Thành viên 2 và thành viên 3 cùng chốt transaction tạo scoring/case; thành viên 4
-  cung cấp hàm enqueue job dùng chung transaction, không tự commit.
-- Thành viên 3 sở hữu khung frontend và HTTP client; thành viên 4 phát triển brief panel theo
-  props/API contract đã thống nhất. Thành viên 2 cung cấp auth endpoints/dependencies.
-- `monitoring` có một người tích hợp là thành viên 3; thành viên 1, thành viên 2 và thành viên 4 tự triển khai metrics
-  thuộc phần mình, cung cấp giao diện đọc thống nhất và không sửa file tích hợp cùng lúc.
-- Mỗi owner tự viết Dockerfile/cấu hình chạy phần mình; thành viên 2 ghép Compose và CI.
-  Mỗi người cung cấp lệnh kiểm thử và hướng dẫn demo cho phần phụ trách.
-
-Mỗi mốc đều có demo tích hợp chung. Nếu effort lệch, chuyển các task độc lập như
-UI monitoring, fault scenarios hoặc CI checks cho người còn năng lực; không đổi
-quyền sở hữu module hoặc sửa đồng thời cùng file mà chưa thống nhất.
-
-**Lộ trình chung:**
-
-1. Chốt data protocol, API schemas, trạng thái và artifact contract.
-2. Hoàn thành luồng nhỏ: replay → scoring → case → analyst decision → audit.
-3. Bổ sung worker/brief có nguồn và workflow UI đầy đủ.
-4. Đánh giá ML/capacity, grounding, latency, privacy và các tình huống lỗi.
-
-Kiểm thử ưu tiên: leakage, parity offline/online, giao dịch trùng, validation/inference
-failure, LLM timeout, worker restart, phân quyền và yêu cầu thao tác người dùng khi đóng
-case. Chưa tạo test giả khi chưa có nghiệp vụ triển khai.
-
-## 10. uv workspace
-
-Root điều phối hai member `backend` và `ml`, dùng một `uv.lock` và `.venv` tại root.
-Backend phụ thuộc `fraud-ml` qua workspace editable dependency. Root phụ thuộc backend
-để `uv sync --locked` cài đủ dependency chạy API và ML. Frontend quản lý riêng bằng npm.
-Python thống nhất 3.12; commit lockfile, không commit virtual environment.
-
-Xem lệnh setup và chạy ở [README](../README.md).
-
-## Tham khảo
-
-- [uv workspaces](https://docs.astral.sh/uv/concepts/projects/workspaces/)
-- [FastAPI: Bigger Applications](https://fastapi.tiangolo.com/tutorial/bigger-applications/)
-- [AWS: Transactional Outbox](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html)
-- [Reciprocal Rank Fusion: hợp nhất kết quả lexical và vector](https://www.elastic.co/docs/reference/elasticsearch/rest-apis/reciprocal-rank-fusion)
+- [Yêu cầu Chủ đề 5](CHỦ%20ĐỀ%205.docx.md)
+- [Tài liệu lựa chọn kiến trúc dạng Word](FraudTriage_Yeu_cau_Gia_dinh_Kien_truc.docx)
+- [README và lệnh chạy hiện tại](../README.md)
