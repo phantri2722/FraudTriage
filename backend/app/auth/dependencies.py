@@ -13,13 +13,13 @@ class Principal:
     role: str
 
 
-def check_origin(request):
+def check_origin(request: Request) -> None:
     origin = request.headers.get("origin")
     if origin and origin != f"{request.url.scheme}://{request.headers.get('host')}":
         raise HTTPException(403, "Cross-origin request rejected")
 
 
-def principal(request: Request, authorization: str = Header(default="")):
+def principal(request: Request, authorization: str = Header(default="")) -> Principal:
     token = authorization.removeprefix("Bearer ")
     config = request.app.state.config
     for name, value in [("ingest", config.ingest_api_key), ("analyst", config.analyst_api_key),
@@ -37,7 +37,7 @@ def principal(request: Request, authorization: str = Header(default="")):
             except httpx.RequestError:
                 raise HTTPException(503, "Authentication service unavailable") from None
             if response.status_code == 401:
-                raise HTTPException(401, "Phiên đăng nhập đã hết hạn.")
+                raise HTTPException(401, "Session expired")
             if response.status_code != 200:
                 raise HTTPException(503, "Authentication service unavailable")
             identity = response.json()
@@ -50,6 +50,6 @@ def principal(request: Request, authorization: str = Header(default="")):
     raise HTTPException(401, "Valid bearer credential required")
 
 
-def require(user, *roles):
+def require(user: Principal, *roles: str) -> None:
     if user.role not in roles:
         raise HTTPException(403, "Role is not permitted")

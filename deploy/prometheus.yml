@@ -5,4 +5,4 @@ scrape_configs:
     authorization:
       credentials_file: /run/secrets/prometheus-token
     static_configs:
-      - targets: [ingestion-api:8000, scoring-api:8000, case-api:8000, copilot-api:8000]
+      - targets: [ingestion-api:8000, case-service:8000]

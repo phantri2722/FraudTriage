@@ -1,8 +1,11 @@
 import pytest
+from app.cases.models import Case
 from app.core.broker import consume_once, publish_once
-from app.core.db import Base, Inbox, Outbox, Record
+from app.core.db import Base, Inbox, Outbox
 from app.core.events import Event
+from app.ingestion.models import Transaction
 from app.ingestion.service import accept
+from app.scoring.models import ScoringResult
 from app.scoring.service import failed, handler
 from app.transactions.schemas import TransactionInput
 from fastapi import HTTPException
@@ -30,7 +33,7 @@ def test_accept_is_durable_idempotent_and_conflict_safe(factory):
     assert exc.value.status_code == 409
     with factory() as session:
         assert session.scalar(select(func.count()).select_from(Outbox)) == 1
-        assert session.get(Record, "tx-event").data["processing"] == "accepted"
+        assert session.get(Transaction, "tx-event").data["processing"] == "accepted"
 
 
 def test_outbox_not_marked_published_on_failed_confirm(factory):
@@ -59,12 +62,16 @@ def test_consumer_business_key_and_inbox_survive_duplicate_delivery(factory):
         def predict(self, transaction):
             return 0.9, {"amt": 100, "category": "shopping_net", "trans_time": 12}
 
+    with factory.begin() as session:
+        session.add(Transaction(id="tx-event", data={"processing": "accepted", "fingerprint": "kept"}))
     consume_once(factory, event, handler(Model()))
     consume_once(factory, event, handler(Model()))
     duplicate = event.model_copy(update={"event_id": "duplicate"})
     consume_once(factory, duplicate, handler(Model()))
     with factory() as session:
-        assert session.get(Record, "tx-event").data["risk"] == "high"
+        assert session.get(Transaction, "tx-event").data["processing"] == "accepted"
+        assert session.get(ScoringResult, "tx-event").data["risk"] == "high"
+        assert session.get(Case, "tx-event") is None
         assert session.scalar(select(func.count()).select_from(Outbox)) == 1
         assert session.scalar(select(func.count()).select_from(Inbox)) == 2
 
@@ -74,17 +81,19 @@ def test_failure_rolls_back_inbox_and_never_becomes_low(factory):
                   correlation_id="corr", payload={"transaction": PAYLOAD})
 
     def broken(session, event):
-        session.add(Record(id="bad", data={}))
+        session.add(Transaction(id="bad", data={}))
         raise TimeoutError()
 
     with pytest.raises(TimeoutError):
         consume_once(factory, event, broken)
     with factory() as session:
-        assert session.get(Record, "bad") is None
+        assert session.get(Transaction, "bad") is None
         assert session.get(Inbox, event.event_id) is None
+    with factory.begin() as session:
+        session.add(Transaction(id="tx-event", data={"processing": "accepted"}))
     consume_once(factory, event, lambda s, e: failed(s, e, TimeoutError()))
     with factory() as session:
-        data = session.get(Record, "tx-event").data
+        data = session.get(ScoringResult, "tx-event").data
         assert data["processing"] == "unscored" and data["risk"] is None
 
 

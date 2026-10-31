@@ -1,13 +1,14 @@
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, update
+from sqlalchemy.orm import Session, sessionmaker
 
-from app.auth.dependencies import require
-from app.cases.models import Audit
-from app.core.db import Record, emit, now
-from app.core.events import derived
+from app.auth.dependencies import Principal, require
+from app.cases.models import Audit, Case
+from app.core.db import emit, now
+from app.core.events import Event, derived
 
 
 class Action(BaseModel):
@@ -18,8 +19,8 @@ class Action(BaseModel):
     outcome: Literal["confirmed_fraud", "legitimate", "inconclusive"] | None = None
 
 
-def event_handler(session, event):
-    row = session.get(Record, event.transaction_id, with_for_update=True)
+def event_handler(session: Session, event: Event) -> None:
+    row = session.get(Case, event.transaction_id, with_for_update=True)
     if event.event_type.startswith("brief."):
         if row is None:
             raise ValueError("Brief refers to a missing case")
@@ -38,7 +39,7 @@ def event_handler(session, event):
             "priority": result.get("risk") or "exception", "result": result,
             "brief_status": "pending", "brief": None, "opened_at": now().isoformat(),
             "updated_at": now().isoformat(), "outcome": None}
-    session.add(Record(id=event.transaction_id, data=data))
+    session.add(Case(id=event.transaction_id, data=data))
     session.add(Audit(case_id=event.transaction_id, actor="system", action="created",
                       reason="Review required by scoring", version=1))
     # Only known transaction-time inputs reach Gemini. No identifiers, location or labels.
@@ -54,7 +55,7 @@ def event_handler(session, event):
     emit(session, derived(event, "brief.requested", {"evidence": evidence}))
 
 
-def view(session, row, include_audit=False):
+def view(session: Session, row: Case, include_audit: bool = False) -> dict[str, Any]:
     result = {**row.data, "version": row.version}
     if include_audit:
         result["audit"] = [
@@ -66,10 +67,12 @@ def view(session, row, include_audit=False):
     return result
 
 
-def act(factory, case_id, action, user):
+def act(
+    factory: sessionmaker[Session], case_id: str, action: Action, user: Principal,
+) -> dict[str, Any]:
     require(user, "analyst", "lead")
     with factory.begin() as session:
-        row = session.get(Record, case_id, with_for_update=True)
+        row = session.get(Case, case_id, with_for_update=True)
         if not row:
             raise HTTPException(404, "Case not found")
         if row.version != action.expected_version:
@@ -95,8 +98,8 @@ def act(factory, case_id, action, user):
                 raise HTTPException(422, "Closing a case requires an analyst outcome")
             data.update(status="closed", outcome=action.outcome)
         data["updated_at"] = now().isoformat()
-        result = session.execute(update(Record).where(
-            Record.id == case_id, Record.version == action.expected_version,
+        result = session.execute(update(Case).where(
+            Case.id == case_id, Case.version == action.expected_version,
         ).values(data=data, version=action.expected_version + 1))
         if result.rowcount != 1:
             raise HTTPException(409, "Concurrent case update")

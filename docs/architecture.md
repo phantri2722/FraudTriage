@@ -1,7 +1,6 @@
 # Kiến trúc FraudTriage
 
 > Kiến trúc đích thống nhất: hướng sự kiện, xử lý bất đồng bộ qua message broker.
-> Thay thế lựa chọn modular monolith trước đây. Các thành phần dưới đây là thiết kế cần triển khai, không phải danh sách tính năng đã có trong code.
 
 Tài liệu xác định yêu cầu và các giả định vận hành của FraudTriage để lựa chọn kiến trúc hệ thống. Các giả định mô tả tải đầu vào, thời gian đáp ứng, tính nhất quán, mức chịu lỗi và tăng trưởng dữ liệu. Chúng là cơ sở để so sánh phương án thiết kế, không phải mô tả giới hạn của một bản chạy thử. Các con số ngoài đề bài là giả định thiết kế cần được các bên thống nhất và kiểm chứng, không phải năng lực đã được đo.
 
@@ -19,7 +18,7 @@ Giao dịch được gửi từ dataset hoặc simulator qua API. Trước khi g
 
 Bài toán ML có hai nhãn đích: is_fraud bằng 0 hoặc 1. Mô hình trả về điểm rủi ro, sau đó hệ thống dùng hai ngưỡng để phân Low, Medium và High. Low được ghi nhận kết quả nhưng thông thường không tạo hồ sơ cần review; Medium được đưa vào hàng đợi xem xét; High được ưu tiên điều tra và có thể chuyển cấp. Hai ngưỡng phải chọn trên validation set, cân nhắc chất lượng phát hiện cùng năng lực review và được lưu kèm phiên bản cấu hình.
 
-Nhóm phải tự huấn luyện baseline truyền thống, đánh giá thêm ít nhất một giải pháp ML khác và so sánh với luật đơn giản trên cùng protocol dữ liệu. Nhãn thật, mã giao dịch và thông tin chỉ xuất hiện sau giao dịch không được trở thành tín hiệu để mô hình ghi nhớ kết quả. Nếu bổ sung đặc trưng lịch sử, chỉ được dùng thông tin có thể biết trước thời điểm cần dự đoán.
+Năng lực xử lý case mỗi analyst là tham số nhóm cần xác nhận; ngưỡng Medium chọn theo tham số này, không theo throughput của ML.
 
 ### 2.2. Điều tra và hỗ trợ bằng LLM
 
@@ -37,13 +36,13 @@ Mục tiêu độ trễ là p95 không quá 500 ms cho validation, ML scoring v�
 
 ### 3.1. Tải đầu vào và mức tăng trưởng
 
-Giả định hệ thống tiếp nhận trung bình 20 giao dịch/giây, có thể tăng lên 200 giao dịch/giây trong 10 phút. Trong ba năm, cần có khả năng tăng năng lực tiếp nhận và xử lý lên khoảng 10 lần bằng bổ sung tài nguyên, giữ nguyên các luồng và hợp đồng nghiệp vụ. Đây là dải tải dùng để thiết kế và lập kế hoạch kiểm thử, không phải số liệu thực tế do đề bài cung cấp. Tải được tính cho toàn hệ thống; cần thử thêm trường hợp một nguồn gửi hoặc một tài khoản chiếm tỷ lệ lớn.
+Giả định tải tăng từ 20 lên 200 giao dịch/giây trong đỉnh ngắn. Đây là giả định thiết kế, không phải số liệu thực tế do đề bài cung cấp. Khi tải tăng, có thể bổ sung worker cho từng luồng xử lý.
 
 Tải có đỉnh ngắn hạn khiến việc nối trực tiếp mỗi request với một lần inference dễ bị phụ thuộc vào số kết nối và CPU tại thời điểm đó. Vì vậy hệ thống cần hàng đợi bền vững, cơ chế điều tiết tiếp nhận và các worker có thể tăng độc lập. Dung lượng hàng đợi phải tính theo chênh lệch giữa tốc độ đến và tốc độ xử lý trong suốt đợt tải, không chỉ theo số giao dịch trung bình.
 
 ### 3.2. Thời gian đáp ứng và cách sử dụng kết quả
 
-Giả định bên gửi chấp nhận hợp đồng bất đồng bộ: nhận mã xác nhận sau khi yêu cầu được lưu bền vững, sau đó lấy kết quả qua API. Hệ thống hỗ trợ điều tra, không nằm trong đường quyết định cho phép thanh toán. Mục tiêu p95 từ lúc tiếp nhận đến lúc lưu kết quả scoring và routing là không quá 500 ms trong dải tải được nghiệm thu, bao gồm thời gian chờ hàng đợi. Mục tiêu nội bộ cho brief là p95 không quá 30 giây khi nhà cung cấp LLM hoạt động trong điều kiện đã thống nhất; brief chậm không được cản trở review.
+Giả định bên gửi chấp nhận hợp đồng bất đồng bộ: nhận mã xác nhận sau khi yêu cầu được lưu bền vững, sau đó lấy kết quả qua API. Hệ thống hỗ trợ điều tra, không nằm trong đường quyết định cho phép thanh toán. Mục tiêu p95 từ lúc tiếp nhận đến lúc lưu kết quả scoring và routing là không quá 500 ms, bao gồm thời gian chờ hàng đợi. Thời gian tạo brief được đo riêng; brief chậm không được cản trở review.
 
 Giả định này cho phép tách scoring khỏi kết nối HTTP và tách copilot khỏi scoring. Hàng đợi chỉ hấp thụ biến động ngắn hạn; để vẫn đạt 500 ms, năng lực worker và database phải đủ ở tải đỉnh nghiệm thu. Nếu tải vượt dải đã cấp tài nguyên, hệ thống phải công bố trạng thái quá tải hoặc giới hạn tiếp nhận, không âm thầm nhận việc rồi bỏ qua mục tiêu thời gian.
 
@@ -61,33 +60,25 @@ Giả định một yêu cầu đã được xác nhận tiếp nhận phải tr
 
 ### 3.5. Chịu lỗi và phục hồi
 
-Giả định lỗi một process hoặc một node không được làm mất yêu cầu đã xác nhận và không buộc toàn hệ thống dừng. Mục tiêu thiết kế là không mất dữ liệu đã commit khi hỏng một node trong cấu hình có quorum/replication phù hợp, và khôi phục năng lực phục vụ trong vòng 15 phút đối với sự cố thuộc phạm vi này. Mất toàn bộ vùng triển khai hoặc phá hủy đồng thời mọi bản sao không nằm trong cam kết đó; cần kế hoạch phục hồi thảm họa riêng.
+Outbox cùng consumer idempotent xử lý khoảng trống giữa commit và gửi sự kiện, cũng như thông điệp bị giao lại, nên restart không buộc client đoán giao dịch đã đi tới đâu. Độ bền còn phụ thuộc replication, backup và phục hồi của broker và database; các cấu hình này phải được kiểm thử.
 
 Vì vậy không dùng bộ nhớ của API làm nơi giữ công việc duy nhất. Broker và database phải có bản sao, xác nhận ghi phù hợp, backup và kiểm thử phục hồi. Worker xử lý lại được sau restart, retry có giới hạn và có nơi giữ thông điệp lỗi. Việc mất phản hồi sau commit được giải quyết bằng gửi lại an toàn, không bằng tạo thêm giao dịch mới.
 
-### 3.6. Dung lượng và vòng đời dữ liệu
+### 3.6. Người dùng, phân quyền và năng lực điều tra
 
-Giả định dữ liệu giao dịch và scoring cần tra cứu trực tuyến trong 90 ngày; phần cũ hơn được lưu trữ theo chính sách riêng, còn case đang mở phải tiếp tục truy cập được. Ở mức trung bình 20 giao dịch/giây, 90 ngày tương đương khoảng 155,5 triệu giao dịch. Nếu mỗi bản ghi logic chiếm 2 KB, riêng dữ liệu thô đã khoảng 311 GB theo đơn vị thập phân; chỉ mục, WAL, bản sao, backup và brief chưa nằm trong con số này. Kích thước thực cần đo bằng schema được triển khai.
-
-Quy mô này đòi hỏi phân vùng thời gian, chỉ mục theo truy vấn, phân trang và chính sách lưu trữ ngay từ thiết kế. Kho lưu trữ phải có ngân sách tăng theo tải; không mặc định một database nhỏ đáp ứng mãi. Phạm vi khóa duy nhất và khóa phân bố phải được xác định để việc tách tài nguyên lưu trữ sau này không thay đổi hợp đồng nghiệp vụ.
-
-### 3.7. Người dùng, phân quyền và năng lực điều tra
-
-Giả định có khoảng 50 chuyên viên truy cập đồng thời và có thể tăng lên 500 trong dải tăng trưởng. Analyst và Risk Lead có quyền khác nhau; hai người có thể mở cùng một case. Năng lực điều tra hữu hạn và tăng chậm hơn số giao dịch, nên không giả định mọi case đều được xử lý ngay khi tạo.
+Chuyên viên thao tác qua API có phân quyền. Năng lực điều tra hữu hạn và tăng chậm hơn số giao dịch, nên không giả định mọi case đều được xử lý ngay khi tạo.
 
 Vì vậy dịch vụ đọc cần phân trang và khả năng tăng replica, thao tác cập nhật cần kiểm tra phiên bản để tránh ghi đè, còn audit cần lưu cùng thay đổi nghiệp vụ. Hàng đợi case phải ưu tiên theo mức rủi ro, tuổi hồ sơ và quy tắc đã thống nhất. Workload và chất lượng phát hiện là căn cứ đánh giá ngưỡng, không chỉ throughput của ML.
 
-### 3.8. Dịch vụ ngoài, nhãn đánh giá và bảo mật
+### 3.7. Dịch vụ ngoài và cô lập lỗi
 
-Giả định LLM có hạn mức, chi phí theo sử dụng và có thể timeout hoặc tạm ngừng. Nhãn thật có thể đến trễ và không sẵn có cho scoring. Dữ liệu giao dịch có thông tin nhạy cảm, trong khi worker brief chỉ cần một phần nhỏ để hỗ trợ điều tra. Quyết định của chuyên viên không mặc nhiên là nhãn thật đã xác minh.
-
-Vì vậy copilot có queue, giới hạn đồng thời và quyền truy cập riêng; chỉ nhận evidence tối thiểu. Training/evaluation chạy tách với quyền đọc nhãn riêng. Mọi kết quả gắn phiên bản dữ liệu, model và cấu hình; secrets không nằm trong mã nguồn. Phân tách này phục vụ cả khả năng vận hành khi dịch vụ ngoài lỗi và yêu cầu kiểm soát rò rỉ dữ liệu.
+Scoring, case và copilot dùng queue và quota riêng. LLM timeout chỉ làm brief chờ hoặc lỗi, không chạm score và routing. LLM không được tự quyết định nhãn hoặc đóng case.
 
 ## 4. Quyết định kiến trúc
 
 FraudTriage sử dụng kiến trúc xử lý bất đồng bộ qua hàng đợi bền vững, với các dịch vụ được tách theo trách nhiệm ngay từ đầu. Các thành phần gồm API tiếp nhận, broker, nhóm worker scoring, dịch vụ quản lý case và truy vấn, nhóm worker copilot, kho dữ liệu nghiệp vụ và môi trường ML offline. Scoring và tạo brief đều là công việc nền, nhưng đi qua các hàng đợi riêng vì thời gian xử lý và cách mở rộng khác nhau. Dashboard theo dõi trạng thái qua API thay vì yêu cầu một kết nối HTTP phải chờ toàn bộ quy trình.
 
-Đây là kiến trúc đích cần triển khai ngay khi xây dựng hệ thống hoàn chỉnh. Không có bước bắt buộc chuyển từ monolith sang microservices hoặc bổ sung broker về sau để đáp ứng tăng tải. Khi nhu cầu tăng trong phạm vi thiết kế, nhóm tăng số replica, số consumer, tài nguyên database và dung lượng lưu trữ; các luồng nghiệp vụ và hợp đồng dữ liệu vẫn giữ nguyên. Các dịch vụ có thể nằm trong cùng monorepo và dùng chung package dữ liệu, nhưng chạy thành các process hoặc container độc lập.
+Các service nằm trong một monorepo, mỗi service một container. Khi tải tăng, có thể bổ sung worker cho từng luồng xử lý và tăng tài nguyên database.
 
 Không kiến trúc nào bảo đảm tăng tải vô hạn mà không điều chỉnh. Cam kết của thiết kế ở đây là giữ nguyên ranh giới thành phần và cơ chế trao đổi khi mở rộng trong một dải tải được kiểm chứng. Thay đổi nghiệp vụ, yêu cầu đồng bộ tức thời hoặc mức tải vượt năng lực của lớp lưu trữ vẫn có thể buộc phải xem lại thiết kế. Do chưa có con số tải mục tiêu từ đề bài, tài liệu không đưa ra cam kết giao dịch mỗi giây thiếu cơ sở.
 
@@ -138,7 +129,7 @@ API không giữ hàng đợi nghiệp vụ chỉ trong RAM. Khi kho tiếp nh�
 
 ### 5.2. Broker và các hàng đợi công việc
 
-Broker được chọn là RabbitMQ với quorum queue cho các luồng cần độ bền. Hệ thống có hàng đợi scoring, hàng đợi tạo brief và nơi lưu thông điệp không xử lý được sau số lần thử cho phép. Trong môi trường đánh giá độ sẵn sàng, broker cần triển khai nhiều node trên các miền lỗi phù hợp; một broker chạy đơn lẻ chỉ chứng minh luồng xử lý, không chứng minh khả năng chịu lỗi hạ tầng.
+Broker được chọn là RabbitMQ. Scoring, case và copilot dùng các queue và quota riêng. Độ bền phụ thuộc replication, backup và phục hồi của broker và database; các cấu hình này phải được kiểm thử.
 
 Thông điệp chứa ID, phiên bản schema, thông tin tương quan và snapshot tối thiểu cần thiết. Consumer xác nhận hoàn tất sau khi đã ghi kết quả bền vững. Thiết kế chấp nhận thông điệp được giao ít nhất một lần, vì vậy mọi consumer phải có cơ chế chống xử lý trùng. Retry có backoff, giới hạn số lần thử và phân biệt lỗi tạm thời với dữ liệu không hợp lệ. Thông điệp lỗi được giữ để truy vết và phát lại có kiểm soát.
 
@@ -148,9 +139,7 @@ Hàng đợi scoring không xếp ưu tiên theo mức High trước khi có sco
 
 Mỗi scoring worker nạp artifact tin cậy khi khởi động, kiểm tra phiên bản đặc trưng và cấu hình ngưỡng rồi nhận công việc từ broker. Worker dùng package fraud_ml chung cho biến đổi đặc trưng và inference. Kết quả gồm score, mức Low/Medium/High, feature snapshot, phiên bản model, phiên bản ngưỡng và thời gian xử lý. Những metadata này phải đi theo kết quả để việc thay model không làm mất khả năng giải thích lần chấm điểm cũ.
 
-Cấu hình mô hình ban đầu có thể dùng HistGradientBoostingClassifier với số tiền, danh mục và giờ giao dịch như baseline đang thử nghiệm. Kiến trúc không phụ thuộc riêng vào thuật toán này: worker nhận dữ liệu qua hợp đồng ổn định và xuất kết quả theo schema đã thống nhất. Training hoặc lựa chọn ngưỡng không diễn ra trong request hay trong lúc xử lý một giao dịch.
-
-Worker ghi kết quả và sự kiện hoàn tất vào outbox của kho scoring trong cùng transaction, sau đó mới xác nhận thông điệp đầu vào. Khóa duy nhất theo transaction ID và phiên bản lần chạy giúp một lần giao lại không tạo thêm kết quả nghiệp vụ. Chấm điểm lại bằng model mới phải là thao tác có ID lần chạy rõ ràng, không bị nhầm với retry. Consumer phía case cũng áp dụng khóa duy nhất để sự kiện trùng không tạo nhiều hồ sơ.
+Worker ghi kết quả và sự kiện hoàn tất vào outbox của kho scoring trong cùng transaction, sau đó mới xác nhận thông điệp đầu vào. Consumer xử lý chống trùng để một lần giao lại không tạo thêm kết quả nghiệp vụ hoặc nhiều hồ sơ.
 
 Giao dịch không đủ dữ liệu hoặc inference thất bại được ghi invalid hoặc unscored theo loại lỗi và được chuyển sang xử lý ngoại lệ. Không gán Low Risk để làm sạch hàng đợi. Nếu lỗi có thể khắc phục, hệ thống thử lại có giới hạn; nếu artifact lỗi trên nhiều worker, cần dừng nhận việc ở nhóm phiên bản đó và cảnh báo thay vì liên tục tạo cùng một thất bại.
 
@@ -162,17 +151,13 @@ API đọc phục vụ dashboard, lọc theo mức ưu tiên, trạng thái và 
 
 ### 5.5. Worker copilot và kho kiến thức
 
-Worker copilot đọc hàng đợi brief độc lập, lấy evidence đã được tối thiểu hóa và truy xuất playbook. Có thể kết hợp BM25 với vector search, hợp nhất kết quả bằng RRF nếu đánh giá cho thấy cải thiện so với tìm kiếm đơn lẻ. Playbook, chunks và index có phiên bản; brief lưu document ID, chunk ID, prompt, model và evidence snapshot.
+Worker copilot đọc hàng đợi brief độc lập và truy xuất playbook. Số liệu lấy từ dữ liệu giao dịch đã cung cấp; hướng dẫn điều tra dẫn được về playbook. Brief phải truy vết được nguồn và nói rõ giới hạn khi thiếu thông tin.
 
-LLM chỉ tạo bản tóm tắt và checklist từ thông tin được cung cấp. Worker kiểm tra cấu trúc, nguồn và số liệu trước khi lưu; những kiểm tra này không thay thế đánh giá nội dung bằng rubric. Timeout hoặc rate limit của nhà cung cấp chỉ làm brief chờ hoặc thất bại, không chặn scoring hay analyst review. Số worker copilot và giới hạn gọi dịch vụ được cấu hình riêng, tránh tăng đồng thời vượt ngân sách hoặc quota.
+LLM chỉ tạo bản tóm tắt và checklist từ thông tin được cung cấp. Timeout của nhà cung cấp chỉ làm brief chờ hoặc thất bại, không chặn scoring hay analyst review. Copilot dùng queue và quota riêng.
 
 ### 5.6. Kho dữ liệu, quyền sở hữu và ML offline
 
-Dùng PostgreSQL cho dữ liệu nghiệp vụ và một kho đối tượng cho artifact, báo cáo lớn và dữ liệu lưu trữ dài hạn. Kho tiếp nhận, kho scoring và kho case có quyền sở hữu riêng; có thể dùng các database hoặc schema tách biệt trên cùng cụm ở quy mô đầu. Dịch vụ không trực tiếp sửa bảng của nhau. Trao đổi trạng thái qua sự kiện hoặc API công khai giúp có thể chuyển từng kho sang cụm riêng khi cần mà vẫn giữ ranh giới kiến trúc.
-
-Các bản ghi lớn được phân vùng theo thời gian theo chính sách đã định nghĩa, với khóa chống trùng nằm trong phạm vi được quản lý nhất quán. Không mặc định unique constraint cục bộ trên từng partition sẽ bảo đảm ID duy nhất toàn hệ thống; có thể cần bảng đăng ký ID riêng. Dashboard dùng chỉ mục và read model phù hợp, tránh quét toàn bộ lịch sử. Read replica chỉ phục vụ truy vấn chấp nhận trễ; thao tác cần đọc ngay kết quả vừa ghi phải đi tới primary hoặc áp dụng cơ chế đọc nhất quán.
-
-Training và evaluation chạy offline với quyền riêng, không chiếm tài nguyên scoring đang phục vụ. Nhãn thật đến trễ được ghép với prediction trong môi trường đánh giá; API và worker brief không truy cập kho nhãn. Artifact phát hành có checksum, schema, metadata môi trường và các kiểm tra tương thích. Triển khai model mới theo phiên bản có thể quay lui; khi nhiều phiên bản tồn tại trong đợt cập nhật, chính sách gán phiên bản phải rõ và được ghi ở từng kết quả.
+Dùng một PostgreSQL với schema tách quyền ghi để giảm chi phí vận hành. Dịch vụ không trực tiếp sửa bảng của nhau. Kết quả lưu phiên bản model và ngưỡng để truy vết. Đánh giá chất lượng ML và các chỉ số Top1% được thực hiện offline.
 
 ## 6. Luồng xử lý xuyên suốt
 
@@ -216,9 +201,9 @@ Chi phí này được chấp nhận vì yêu cầu thiết kế là có sẵn c
 
 Điều kiện đầu tiên là các giao dịch scoring độc lập hoặc có quy tắc quản lý trạng thái rõ ràng. Với ba đặc trưng hiện tại, mỗi giao dịch có thể tính riêng. Nếu bổ sung lịch sử tài khoản, ngay từ hợp đồng cần có account token, thời gian sự kiện và policy cho dữ liệu đến muộn; công việc được phân vùng theo tài khoản và có cơ chế đồng bộ. Không giả định nhiều consumer tự giữ được thứ tự hoàn tất chỉ vì broker giữ thứ tự đầu vào.
 
-Điều kiện thứ hai là quản lý tải ở mọi tầng. Số worker phải phù hợp CPU, bộ nhớ, số kết nối database và hạn mức dịch vụ ngoài. Model được nạp một lần cho mỗi process; có thể gom lô nhỏ nếu thời gian chờ còn trong ngân sách độ trễ. Giới hạn luồng tính toán được cấu hình ở process và đo cùng số worker, tránh tăng process lẫn số luồng thư viện đến mức CPU bị tranh chấp.
+Điều kiện thứ hai là quản lý tải. Hàng đợi chỉ đệm biến động ngắn; nếu tốc độ đến vượt năng lực xử lý kéo dài thì backlog tăng, nên phải giới hạn tiếp nhận trước khi hết tài nguyên.
 
-Điều kiện thứ ba là lớp dữ liệu có chính sách tăng trưởng. Phải xác định thời hạn lưu, tốc độ tăng dung lượng, backup, phục hồi, phân vùng và giới hạn kết nối. Tách kho theo dịch vụ cho phép chuyển tài nguyên độc lập, nhưng một primary vẫn có giới hạn ghi. Nếu dự kiến cần sharding, phải định nghĩa khóa phân bố và phạm vi nhất quán ngay trong thiết kế dữ liệu; không coi việc thêm replica đọc là giải pháp tăng năng lực ghi vô hạn.
+Điều kiện thứ ba là lớp dữ liệu có đủ tài nguyên khi tải tăng. Nếu bổ sung feature lịch sử, cần phân vùng theo account. Độ bền còn phụ thuộc replication, backup và phục hồi của broker và database.
 
 Điều kiện thứ tư là năng lực review. Nhiều worker chỉ làm score xuất hiện nhanh hơn; số analyst không tăng theo số máy. Theo dõi số case mới, tuổi case, lượng tồn và Precision/Recall của tập cần review. Mọi thay đổi ngưỡng dựa trên validation và đánh giá workload, được phê duyệt và có phiên bản; không tự thay đổi theo hidden test hoặc hạ số cảnh báo để che quá tải.
 
@@ -234,9 +219,9 @@ Kiểm thử phục hồi cần có: broker gián đoạn, publisher gửi trùn
 
 ## 10. Cơ sở lựa chọn và phạm vi áp dụng
 
-Kiến trúc được lựa chọn từ các yêu cầu nghiệp vụ và giả định ở mục 3: tải có đỉnh dẫn đến hàng đợi bền vững; scoring và brief có thời gian xử lý khác nhau dẫn đến các nhóm worker riêng; yêu cầu không mất dữ liệu và chấp nhận retry dẫn đến outbox và xử lý chống trùng; tăng trưởng dữ liệu dẫn đến phân vùng và vòng đời lưu trữ; năng lực điều tra hữu hạn dẫn đến hàng đợi ưu tiên và monitoring workload. Đó là các căn cứ của quyết định thiết kế, độc lập với công nghệ hoặc cấu trúc của một bản triển khai thử nghiệm.
+Kiến trúc được lựa chọn từ các yêu cầu nghiệp vụ và giả định ở mục 3: tải có đỉnh dẫn đến hàng đợi bền vững; scoring và brief có thời gian xử lý khác nhau dẫn đến các nhóm worker riêng; yêu cầu không mất dữ liệu và chấp nhận retry dẫn đến outbox và xử lý chống trùng; năng lực điều tra hữu hạn dẫn đến phân luồng và ưu tiên case. Đó là các căn cứ của quyết định thiết kế.
 
-Yêu cầu bắt buộc được đối chiếu từ tài liệu Chủ đề 5, đặc biệt các mục 2, 3, 4 và 5. Các mức tải, thời gian lưu, số người dùng và mục tiêu phục hồi ở mục 3 là giả định thiết kế bổ sung, cần được xác nhận trước nghiệm thu. Nếu các giả định này thay đổi đáng kể, nhóm phải đánh giá lại quyết định liên quan thay vì khẳng định kiến trúc phù hợp trong mọi điều kiện.
+Các mức tải là giả định thiết kế, không phải số liệu của đề. Nếu sản phẩm cần quyết định đồng bộ trong đường thanh toán, phải đánh giá lại kiến trúc.
 
 ## 11. Hợp đồng API và sự kiện
 
@@ -247,11 +232,9 @@ Yêu cầu bắt buộc được đối chiếu từ tài liệu Chủ đề 5, 
 | `GET /cases` | Queue phân trang, lọc priority/status/assignee |
 | `GET /cases/{id}` | Hồ sơ, audit được phép xem và trạng thái brief |
 | API thao tác case | Nhận việc, ghi chú, chuyển cấp, đóng; kiểm tra quyền và phiên bản để tránh ghi đè |
-| `GET /health`, `GET /ready` | Liveness/readiness riêng theo vai trò; worker chưa nạp model hợp lệ không nhận scoring job |
 
 Độ trễ trả 202 không được dùng thay độ trễ nghiệp vụ tới kết quả routing.
-Readiness ingestion xét khả năng lưu bền vững và giới hạn backlog, không phụ thuộc
-trực tiếp LLM. Case và brief có trạng thái riêng với scoring.
+Case và brief có trạng thái riêng với scoring.
 
 Envelope sự kiện tối thiểu: `event_id`, `event_type`, `schema_version`,
 `occurred_at`, `transaction_id`, `correlation_id`, `causation_id` và payload hoặc
@@ -263,10 +246,6 @@ requested/completed/failed. Bên tạo brief lưu kết quả và outbox trong c
 case service nhận sự kiện hoàn tất để cập nhật read model. Publisher chỉ đánh dấu
 đã gửi sau confirm; consumer lưu inbox cùng thay đổi nghiệp vụ rồi mới ack.
 Unique constraint nghiệp vụ vẫn cần ngay cả khi có inbox theo event ID.
-
-Scoring run có ID riêng; re-score theo model mới là yêu cầu mới có chủ đích,
-không phải retry của lần cũ. Case có khóa duy nhất theo chính sách nghiệp vụ.
-Không dùng transaction phân tán bao trùm PostgreSQL, broker và LLM.
 
 ## 12. Tổ chức mã nguồn và phân công
 
@@ -296,8 +275,7 @@ không nhất thiết phải có repository hoặc interface khi chưa cần. Ro
 → Repository áp dụng trong từng dịch vụ; consumer gọi application service tương tự.
 Ranh giới giữa dịch vụ là API/sự kiện, không phải lời gọi Python xuyên process.
 `fraud_ml` không tự truy vấn database hoặc quản lý case; scoring service sở hữu
-chính sách routing và orchestration. Logic so ngưỡng trong predictor hiện tại cần
-được đặt theo ranh giới này khi triển khai kiến trúc đích.
+chính sách routing và orchestration.
 
 | Gói công việc | Trách nhiệm |
 | --- | --- |
@@ -313,21 +291,3 @@ vụ thuộc từng owner. Training không chia tài nguyên phục vụ ngoài 
 Thứ tự hiện thực hóa cùng kiến trúc: contracts/schema → ingestion/outbox/broker/
 scoring bền vững → case/review/audit → copilot/UI/phân quyền → fault/load testing.
 Không chờ tăng tải mới thêm broker hoặc cơ chế chống trùng.
-
-Python 3.12, uv workspace và lockfile chung cho package Python; frontend quản lý
-bằng npm. Không commit dataset lớn, artifacts, virtual environment hoặc secrets.
-Compose một máy phù hợp kiểm tra chức năng; nghiệm thu HA cần topology nhiều node
-và kiểm thử miền lỗi. Quorum queue/replication không tự thay thế backup.
-
-## 13. Hiện trạng và tài liệu liên quan
-
-Code đã có ingestion 202, PostgreSQL theo owner, outbox/inbox, RabbitMQ quorum
-queues, scoring/case/copilot workers, workflow/audit, Gemini retrieval và dashboard
-Docker. Simulator dùng 202 + polling; `app.main` giữ demo đồng bộ cũ để kiểm tra
-baseline. Ingestion có read model sự kiện và reconciler qua scoring owner API.
-Xem [vận hành và kết quả kiểm chứng](operations.md) để phân biệt luồng đã chạy
-với các giả định tải, dung lượng và HA cần nghiệm thu trên hạ tầng phù hợp.
-
-- [Yêu cầu Chủ đề 5](CHỦ%20ĐỀ%205.docx.md)
-- [Tài liệu lựa chọn kiến trúc dạng Word](FraudTriage_Yeu_cau_Gia_dinh_Kien_truc.docx)
-- [README và lệnh chạy hiện tại](../README.md)

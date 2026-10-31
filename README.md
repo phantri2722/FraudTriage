@@ -1,161 +1,95 @@
 # FraudTriage
 
-Hệ thống hỗ trợ điều tra giao dịch: **ingestion → RabbitMQ → ML scoring → case →
-Gemini copilot → dashboard chuyên viên**. API, consumer và outbox publisher chạy
-thành process/container riêng. PostgreSQL có database và credentials riêng cho
-từng owner. Hệ thống không tự chặn thanh toán hoặc thay quyết định của analyst.
+Hệ thống điều tra giao dịch mô phỏng, theo [kiến trúc nhóm](docs/architecture.md):
+các service tách trách nhiệm, giao tiếp bất đồng bộ bằng RabbitMQ, một PostgreSQL
+với schema tách quyền ghi. LLM không nằm trong đường scoring.
 
-## Chạy toàn bộ bằng Docker
+```text
+Ingestion → RabbitMQ → Scoring → RabbitMQ → Cases
+                                         Cases → RabbitMQ → Copilot
+                                         Cases ← RabbitMQ ← Copilot
+```
 
-Giữ `GEMINI_API_KEY` sẵn có trong `.env`, chạy từ root repo:
+## Chạy Docker
 
 ```powershell
 uv run python deploy/configure.py
 docker compose build
 docker compose run --rm download
 docker compose run --rm trainer
-docker compose up -d
+docker compose up -d --wait
 docker compose run --rm simulator
 ```
 
-Bỏ download nếu đã có `datasets/fraudTrain.csv` và `datasets/fraudTest.csv`. Bỏ
-trainer nếu đã có artifact tương thích cùng file checksum. `configure.py` giữ
-nguyên Gemini key và các giá trị đã có, tạo credentials còn thiếu và token scrape
-trong `deploy/local-secrets/`. `.env`, secrets, dataset và artifacts không commit.
-Sau khi kéo cập nhật có cấu hình mới, chạy lại configure trước Compose.
+Bỏ download/trainer nếu đã có dataset và artifact/checksum tương thích.
+Configure giữ nguyên Gemini key/credentials đã có trong .env, sinh giá trị còn thiếu.
 
 | Thành phần | Địa chỉ |
 | --- | --- |
-| Dashboard | <http://localhost:8088> |
-| Ingestion API / OpenAPI | <http://localhost:8000/docs> |
-| Case API / OpenAPI | <http://localhost:8001/docs> |
-| RabbitMQ Management | <http://localhost:15672> |
-| Prometheus, khi bật profile monitoring | <http://localhost:9090> |
+| Dashboard | http://localhost:8088 |
+| Ingestion API / Swagger | http://localhost:8000/docs |
+| Case/Auth API / Swagger | http://localhost:8001/docs |
+| RabbitMQ Management | http://localhost:15672 |
+| Prometheus, profile monitoring | http://localhost:9090 |
 
-Đăng nhập dashboard bằng tài khoản/mật khẩu demo được tạo khi chạy configure:
+## Code và container
 
-| Tài khoản | Mật khẩu ban đầu | Vai trò |
-| --- | --- | --- |
-| `analyst` | `Analyst@123` | Fraud Analyst |
-| `lead` | `Lead@123` | Risk Lead |
+Bốn service nghiệp vụ dùng chung image, mỗi service một container:
 
-Đổi `ANALYST_PASSWORD` / `LEAD_PASSWORD` trong `.env`, rồi chạy
-`docker compose up -d auth-setup case-api` để cập nhật mật khẩu; phiên cũ của
-tài khoản được đổi mật khẩu sẽ bị thu hồi. Database lưu salted password hash,
-phiên đăng nhập dùng cookie HttpOnly có thời hạn tám giờ, có thể đăng xuất và
-thu hồi; trình duyệt không lưu API key. Các API key vẫn phục vụ simulator,
-monitoring và kiểm thử tự động. RabbitMQ dùng user `fraud` và `RABBITMQ_PASSWORD`.
-Có thể đổi cổng dashboard bằng `DASHBOARD_PORT`.
+- ingestion-api: API nhận giao dịch, consumer chiếu kết quả scoring, publisher.
+- scoring-worker: ML scoring consumer và publisher.
+- case-service: API case/auth, consumer scoring/brief và publisher.
+- copilot-worker: retrieval/Gemini consumer và publisher.
 
-## API bất đồng bộ và workflow
+app.run giám sát process trong từng container; app.main tạo API theo SERVICE;
+app.worker chọn consumer/publisher. Không có API HTTP riêng cho scoring/copilot.
+Setup và indexer là job chạy xong thoát. Không cần container publisher riêng.
 
-- `POST /transactions`: bearer `INGEST_API_KEY` hoặc Lead; trả **202 + Location**
-  sau khi commit transaction/outbox. Cùng ID/payload trả record cũ, khác payload
-  trả 409. Dữ liệu sai hoặc có nhãn ground truth bị từ chối bằng 422.
-- `GET /transactions/{id}`: trạng thái accepted/scored/unscored và kết quả/version
-  khi có. Read model được cập nhật bằng sự kiện; reconciler sửa trạng thái chậm
-  qua scoring owner API. Lỗi lưu trữ/backlog trả 503, rate limit trả 429.
-- `GET /cases`: phân trang và lọc priority/status/assignee. High ưu tiên trước;
-  Low thông thường không tạo case, unscored vào hàng đợi ngoại lệ.
-- `GET /cases/{id}`: dữ liệu gốc, scoring, brief, phiên bản và audit.
-- `POST /cases/{id}/actions`: claim, note, request_info, escalate, close; cần
-  `expected_version` và lý do. Close cần outcome; case escalated chỉ Lead đóng.
-  Ghi workflow và audit trong cùng transaction; phiên bản cũ trả 409.
+## Dữ liệu và sự kiện
 
-Dashboard hiển thị dữ kiện, nguồn brief và lịch sử; hồ sơ đang mở không bị polling
-ghi đè form. Đọc dữ liệu mới trước khi gửi lại sau xung đột. Quyết định analyst
-không tự động trở thành ground truth của ML.
+Database fraudtriage có bốn schema ingestion/scoring/cases/copilot. Mỗi schema có
+Outbox/Inbox riêng, mỗi role runtime chỉ ghi schema của mình. Không gọi hàm ghi
+xuyên service. Các sự kiện transaction.accepted, scoring.completed/failed,
+brief.requested, brief.completed/failed đều đi qua RabbitMQ.
 
-```powershell
-uv run python simulator/replay.py --limit 200 --concurrency 16 --rate 20 --id-prefix my-run-
-```
+API chỉ trả 202 sau commit yêu cầu + Outbox. ID/payload trùng trả record cũ,
+ID trùng nhưng payload khác trả 409. Label hoặc dữ liệu sai trả 422.
+GET /transactions/{id} đọc trạng thái chiếu từ sự kiện, có eventual consistency.
+Low không mở case; medium/high mở case review; unscored vào luồng ngoại lệ.
 
-Simulator dùng 202 + polling, retry hữu hạn cùng ID/payload. Dùng prefix mới cho
-phép đo tải mới; retry ID cũ lấy lại kết quả cũ. Báo cáo `reports/replay.json`
-tách latency scoring ghi ngay trước commit và latency client quan sát kết quả
-bền vững, gồm polling. Thời gian brief được đo riêng.
+Cases có claim/note/request_info/escalate/close; action cần expected_version và
+lý do. Close cần outcome, case escalated chỉ Lead đóng. Brief không sửa score,
+không đóng case và không tự xác nhận gian lận. Mọi quyết định có audit.
 
-## Gemini và knowledge base
+## Auth, ML, Gemini
 
-Mặc định dùng **gemini-3.5-flash-lite** cho brief và **gemini-embedding-001** cho
-embedding 768 chiều. Compose chạy migration, indexer rồi copilot worker độc lập;
-provider lỗi không chặn scoring hoặc review. Retry có backoff và DLQ; không có
-brief thành công giả để che lỗi.
+Dashboard đăng nhập analyst/lead, mật khẩu lấy từ .env (mặc định Analyst@123/Lead@123).
+Mật khẩu lưu salted PBKDF2; cookie HttpOnly tám giờ có CSRF/origin check. Đổi mật khẩu
+rồi chạy docker compose run --rm setup để thu hồi phiên cũ và cập nhật account.
+API keys dành cho automation.
 
-Bộ [playbook tự soạn](knowledge/playbook/README.md) gồm sáu tài liệu tiếng Việt,
-được chia đoạn theo mục và truy xuất bằng pgvector cosine + lexical search/RRF.
-Index có content hash và chỉ được kích hoạt sau khi build hoàn tất; khởi động lại
-dùng cache. Thay playbook/version thì chạy `docker compose run --rm indexer`.
-Thay model environment thì recreate worker. Đây là tài liệu mô phỏng cần thay bằng
-Common Knowledge Base của giảng viên khi nghiệm thu học phần.
+ML dùng amount/category/giờ giao dịch; model/ngưỡng chọn trên validation, artifact
+có checksum. Xem [đánh giá ML](docs/ml-evaluation.md).
+Gemini mặc định gemini-3.5-flash-lite, embedding gemini-embedding-001 768 chiều;
+playbook ở knowledge/playbook/. Brief giữ snapshot/prompt/citations/versions.
+Provider lỗi chỉ ảnh hưởng brief, không cản scoring/analyst.
 
-Evidence gửi Gemini chỉ có số tiền, category, thời gian nguồn và metadata scoring;
-không gửi transaction ID, tọa độ, danh tính hoặc ground truth. Brief giữ snapshot
-evidence, prompt/model/index version, chunk IDs và nội dung nguồn. Các kiểm tra
-schema, evidence path, số liệu và citation IDs không thay thế review ngữ nghĩa.
+## Migration và kiểm tra
 
-## ML: so sánh và triển khai
-
-`ml/train.py` so sánh Logistic Regression, HGB gốc, HGB cấu hình khác và hai
-CatBoost với cùng amt/category/giờ giao dịch. Chia train/validation theo thời gian,
-chọn model bằng validation Average Precision rồi mới báo cáo test. Hai ngưỡng
-routing dựa trên validation; không điều chỉnh theo test hoặc thay từ LLM.
-
-Lần đo Docker đã chọn **hist_gradient_boosting_tuned**. Xem [bảng kết quả và các
-đánh đổi](docs/ml-evaluation.md). Default 150k train-source/30k test là subset;
-tăng `--train-rows`/`--test-rows` theo protocol được thống nhất. Không khẳng định
-một model luôn tốt nhất cho mọi dữ liệu fraud.
-
-Trainer xuất `artifacts/model.joblib` và `.sha256`; worker xác minh tính toàn vẹn
-trước khi deserialize. Chỉ nạp artifact do dự án tạo. Artifact cũ chưa có checksum
-cần train lại. Sau khi đổi artifact, restart scoring worker; kết quả đã lưu giữ
-model/routing version cũ. Artifact notebook `baseline.joblib` không phải artifact
-triage ba mức. Model và thresholds không được train trong request.
+Alembic 0001–0005 tạo trực tiếp bốn schema và các bảng theo service. Migration
+chỉ chạy trong setup; quyền admin/migration không cấp cho runtime.
+Xem [migration](docs/migrations.md), [vận hành](docs/operations.md),
+[hợp đồng sự kiện](contracts/README.md).
 
 ```powershell
-docker compose run --rm trainer
-docker compose restart scoring-worker
-uv run python scripts/write_ml_summary.py
-```
-
-## Kiểm tra và vận hành
-
-```powershell
-uv sync --locked
 uv run ruff check .
 uv run pytest -q
 uv run python scripts/smoke.py
 uv run python scripts/check_briefs.py
+docker compose exec -T ingestion-api python deploy/queue_status.py
 docker compose --profile monitoring up -d prometheus
-docker compose exec -T ingestion-publisher python deploy/queue_status.py
 ```
 
-Frontend dùng npm/Vite; kiểm thử trình duyệt dùng stack Docker thực:
-
-```powershell
-cd frontend
-npm ci
-npx playwright install chromium
-npm test
-```
-
-Browser test kiểm tra đăng nhập, giữ phiên sau reload, đăng xuất, phân quyền,
-tra cứu qua owner API và tạo case riêng để nhận việc/kết thúc inconclusive có audit.
-[Hướng dẫn vận hành](docs/operations.md) có backup/restore, fault
-tests và phạm vi số đo. Fault test dừng broker/DB/worker, chỉ chạy trên stack local
-cô lập. Restart không cần xóa volume. Compose một máy kiểm chứng chức năng;
-các mục tiêu HA, tải đỉnh và retention trong thiết kế cần nghiệm thu riêng.
-
-## Demo đồng bộ cũ
-
-`app.main` giữ demo local không database/LLM để kiểm tra hồi quy baseline:
-
-```powershell
-uv run python scripts/demo.py
-```
-
-API này trả score ngay và không dùng với simulator bất đồng bộ mới. Entrypoint
-Docker của hệ thống đầy đủ là `app.event_api` và `app.worker`.
-
-Tài liệu: [kiến trúc](docs/architecture.md), [hợp đồng sự kiện](contracts/README.md),
-[yêu cầu học phần](docs/CHỦ%20ĐỀ%205.docx.md).
+Browser test: npm ci, npx playwright install chromium, npm test trong frontend/.
+Tải 20→200 giao dịch/s và p95 ≤500 ms là mục tiêu nghiệm thu, không phải kết luận
+chỉ từ smoke test. Không commit .env, dataset, reports hoặc artifacts.

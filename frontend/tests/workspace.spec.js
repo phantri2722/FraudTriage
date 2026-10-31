@@ -74,9 +74,19 @@ test("analyst session survives reload, reads a transaction and performs audited 
   await page.getByLabel("Mã giao dịch", { exact: true }).fill(id);
   await page.getByRole("button", { name: "Tra cứu →", exact: true }).click();
   await expect(page.locator("#transaction-result")).toContainText(id);
-  await page
-    .getByRole("button", { name: `Mở hồ sơ ${id}`, exact: true })
-    .click();
+  // Existing data can place this new case beyond the first page.
+  const openCase = page.getByRole("button", {
+    name: `Mở hồ sơ ${id}`,
+    exact: true,
+  });
+  while ((await openCase.count()) === 0) {
+    const pagination = page.locator(".pagination > span");
+    const previous = await pagination.innerText();
+    await expect(page.locator("#next")).toBeEnabled();
+    await page.locator("#next").click();
+    await expect(pagination).not.toHaveText(previous);
+  }
+  await openCase.click();
   await expect(page.locator("#detail")).toContainText("Investigation copilot");
   async function save(action, reason) {
     for (let attempt = 0; attempt < 2; attempt++) {

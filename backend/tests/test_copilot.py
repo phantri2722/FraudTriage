@@ -1,10 +1,12 @@
 import json
 
 import pytest
+from app.cases.models import Case
 from app.copilot import service
 from app.copilot.knowledge import chunks
+from app.copilot.models import BriefJob
 from app.core.broker import consume_once
-from app.core.db import Base, Outbox, Record
+from app.core.db import Base, Inbox, Outbox
 from app.core.events import Event
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
@@ -51,6 +53,8 @@ def test_completed_brief_is_atomic_and_idempotent(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'briefs.db'}")
     Base.metadata.create_all(engine)
     factory = sessionmaker(engine, expire_on_commit=False)
+    with factory.begin() as session:
+        session.add(Case(id="tx", data={"brief_status": "pending"}))
     monkeypatch.setattr(service, "retrieve", lambda s, q: ("index-version", DOCS))
     calls = []
 
@@ -66,9 +70,11 @@ def test_completed_brief_is_atomic_and_idempotent(tmp_path, monkeypatch):
     consume_once(factory, event, service.event_handler)
     consume_once(factory, event, service.event_handler)
     with factory() as session:
-        result = session.get(Record, event.event_id).data
+        result = session.get(BriefJob, event.event_id).data
         assert result["index_id"] == "index-version" and result["evidence_snapshot"] == EVIDENCE
         assert session.scalar(select(Outbox)).event["event_type"] == "brief.completed"
+        assert session.get(Case, "tx").data["brief_status"] == "pending"
+        assert session.get(Inbox, event.event_id) is not None
         assert json.loads(result["prompt"])["DOCUMENTS"] == DOCS
     assert len(calls) == 1
 
@@ -77,6 +83,8 @@ def test_provider_failure_does_not_commit_success(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'failed.db'}")
     Base.metadata.create_all(engine)
     factory = sessionmaker(engine, expire_on_commit=False)
+    with factory.begin() as session:
+        session.add(Case(id="tx", data={"brief_status": "pending"}))
     monkeypatch.setattr(service, "retrieve", lambda s, q: ("index", DOCS))
 
     def broken(*args):
@@ -88,7 +96,9 @@ def test_provider_failure_does_not_commit_success(tmp_path, monkeypatch):
     with pytest.raises(TimeoutError):
         consume_once(factory, event, service.event_handler)
     with factory() as session:
-        assert session.get(Record, event.event_id) is None
+        assert session.get(BriefJob, event.event_id) is None
     consume_once(factory, event, lambda s, e: service.failed(s, e, TimeoutError()))
     with factory() as session:
         assert session.scalar(select(Outbox)).event["event_type"] == "brief.failed"
+        assert session.get(Case, "tx").data["brief_status"] == "pending"
+        assert session.get(BriefJob, event.event_id).data["terminal_failure"]

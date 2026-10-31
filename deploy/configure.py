@@ -13,7 +13,7 @@ def main():
     content = path.read_text(encoding="utf-8") if path.exists() else ""
     defaults = {
         "POSTGRES_PASSWORD": secrets.token_hex(24),
-        "SERVICE_DB_PASSWORD": secrets.token_hex(24),
+        "APP_DB_PASSWORD": secrets.token_hex(24),
         "INGESTION_DB_PASSWORD": secrets.token_hex(24),
         "SCORING_DB_PASSWORD": secrets.token_hex(24),
         "CASES_DB_PASSWORD": secrets.token_hex(24),

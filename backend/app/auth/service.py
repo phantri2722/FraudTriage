@@ -2,10 +2,13 @@
 
 import hashlib
 import secrets
-from datetime import UTC, timedelta
+from collections.abc import Iterable
+from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
 from sqlalchemy import delete, text
+from sqlalchemy.orm import Session as DatabaseSession
+from sqlalchemy.orm import sessionmaker
 
 from app.auth.models import LoginAttempt, Session, User
 from app.core.db import now
@@ -15,17 +18,17 @@ ITERATIONS = 600_000
 DUMMY_HASH = f"pbkdf2_sha256${ITERATIONS}${'0' * 32}${'0' * 64}"
 
 
-def aware(value):
+def aware(value: datetime) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value
 
 
-def hash_password(password):
+def hash_password(password: str) -> str:
     salt = secrets.token_hex(16)
     digest = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), ITERATIONS)
     return f"pbkdf2_sha256${ITERATIONS}${salt}${digest.hex()}"
 
 
-def verify_password(password, encoded):
+def verify_password(password: str, encoded: str) -> bool:
     try:
         algorithm, iterations, salt, expected = encoded.split("$")
         if algorithm != "pbkdf2_sha256" or int(iterations) != ITERATIONS:
@@ -36,11 +39,13 @@ def verify_password(password, encoded):
         return False
 
 
-def digest_token(token):
+def digest_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def seed_users(factory, credentials):
+def seed_users(
+    factory: sessionmaker[DatabaseSession], credentials: Iterable[tuple[str, str, str]],
+) -> None:
     with factory.begin() as session:
         for username, password, role in credentials:
             if not password:
@@ -54,7 +59,9 @@ def seed_users(factory, credentials):
                 session.execute(delete(Session).where(Session.username == username))
 
 
-def login(factory, username, password, hours=8):
+def login(
+    factory: sessionmaker[DatabaseSession], username: str, password: str, hours: int = 8,
+) -> tuple[str, dict[str, str]]:
     denied = False
     token, csrf = secrets.token_urlsafe(32), secrets.token_hex(32)
     with factory.begin() as session:
@@ -86,7 +93,7 @@ def login(factory, username, password, hours=8):
     return token, identity
 
 
-def session_identity(factory, token):
+def session_identity(factory: sessionmaker[DatabaseSession], token: str) -> dict[str, str]:
     with factory() as session:
         record = session.get(Session, digest_token(token))
         if record is None or aware(record.expires_at) <= now():
@@ -97,6 +104,6 @@ def session_identity(factory, token):
         return {"name": user.username, "role": user.role, "csrf_token": record.csrf_token}
 
 
-def logout(factory, token):
+def logout(factory: sessionmaker[DatabaseSession], token: str) -> None:
     with factory.begin() as session:
         session.execute(delete(Session).where(Session.token_hash == digest_token(token)))

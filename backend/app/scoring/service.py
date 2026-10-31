@@ -1,19 +1,25 @@
+from collections.abc import Callable, Sequence
 from datetime import datetime
+from typing import Literal
 
-from app.core.db import Record, emit, now
-from app.core.events import derived
+from fraud_ml.predictor import Predictor
+from sqlalchemy.orm import Session
+
+from app.core.db import emit, now
+from app.core.events import Event, derived
+from app.scoring.models import ScoringResult
 
 
-def route(score, thresholds):
+def route(score: float, thresholds: Sequence[float]) -> Literal["low", "medium", "high"]:
     medium, high = thresholds
     if not 0 <= medium <= high <= 1:
         raise ValueError("Invalid versioned routing thresholds")
     return "high" if score >= high else "medium" if score >= medium else "low"
 
 
-def handler(predictor):
-    def score(session, event):
-        if session.get(Record, event.transaction_id):
+def handler(predictor: Predictor) -> Callable[[Session, Event], None]:
+    def score(session: Session, event: Event) -> None:
+        if session.get(ScoringResult, event.transaction_id):
             return
         transaction = event.payload["transaction"]
         score, snapshot = predictor.predict(transaction)
@@ -25,17 +31,17 @@ def handler(predictor):
                   "scored_at": now().isoformat(), "scoring_latency_ms": elapsed * 1000,
                   "run_id": event.event_id, "transaction": transaction,
                   "correlation_id": event.correlation_id}
-        session.add(Record(id=event.transaction_id, data=result))
+        session.add(ScoringResult(id=event.transaction_id, data=result))
         emit(session, derived(event, "scoring.completed", result))
     return score
 
 
-def failed(session, event, exc):
-    if session.get(Record, event.transaction_id):
+def failed(session: Session, event: Event, exc: Exception) -> None:
+    if session.get(ScoringResult, event.transaction_id):
         return
     data = {"id": event.transaction_id, "processing": "unscored", "score": None,
             "risk": None, "review_required": True, "error": type(exc).__name__,
             "transaction": event.payload.get("transaction", {}), "run_id": event.event_id,
             "correlation_id": event.correlation_id}
-    session.add(Record(id=event.transaction_id, data=data))
+    session.add(ScoringResult(id=event.transaction_id, data=data))
     emit(session, derived(event, "scoring.failed", data))

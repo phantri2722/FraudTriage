@@ -3,9 +3,12 @@
 import hashlib
 import json
 import re
+from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import text
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.copilot.gemini import embed
 from app.core.config import settings
@@ -13,7 +16,7 @@ from app.core.config import settings
 CHUNK_VERSION = "headings-char1200-overlap150-v1"
 
 
-def chunks(root):
+def chunks(root: str | Path) -> list[dict[str, str]]:
     output = []
     for path in sorted(Path(root).glob("*.md")):
         if path.name == "README.md":
@@ -34,11 +37,13 @@ def chunks(root):
     return output
 
 
-def vector_literal(values):
+def vector_literal(values: Iterable[float]) -> str:
     return "[" + ",".join(str(float(v)) for v in values) + "]"
 
 
-def build_index(factory, root="knowledge/playbook"):
+def build_index(
+    factory: sessionmaker[Session], root: str | Path = "knowledge/playbook",
+) -> dict[str, Any]:
     config = settings()
     if config.embedding_dimensions != 768:
         raise ValueError("Migration v3 fixes embedding dimensions at 768; migrate before changing")
@@ -81,7 +86,9 @@ def build_index(factory, root="knowledge/playbook"):
     return {"index_id": index_id, "chunks": len(items), "cached": False}
 
 
-def retrieve(session, query, limit=6):
+def retrieve(
+    session: Session, query: str, limit: int = 6,
+) -> tuple[str, list[dict[str, str]]]:
     config = settings()
     build = session.execute(text("SELECT index_id,metadata FROM knowledge_builds WHERE active"))
     build = build.mappings().first()

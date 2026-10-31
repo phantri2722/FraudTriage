@@ -2,33 +2,46 @@
 
 import json
 import logging
+import os
 import time
+from collections.abc import Callable
 from functools import partial
 from pathlib import Path
+from typing import Any, Protocol
 
 import pika
+from pika.adapters.blocking_connection import BlockingChannel
+from pika.spec import Basic
 from pydantic import ValidationError
 from sqlalchemy import select, text
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import settings
 from app.core.db import Inbox, Outbox, now
 from app.core.events import Event
 
+EventHandler = Callable[[Session, Event], None]
+
+
+class FailureHandler(Protocol):
+    def __call__(self, session: Session, event: Event, exc: Exception) -> None: ...
+
+
 log = logging.getLogger(__name__)
 ROUTES = {
     "ingestion": ["scoring.completed", "scoring.failed"],
-    "scoring": ["transaction.accepted"],
     "cases": ["scoring.completed", "scoring.failed", "brief.completed", "brief.failed"],
+    "scoring": ["transaction.accepted"],
     "copilot": ["brief.requested"],
 }
 DELAYS = [1000, 5000, 15000]
 
 
-def heartbeat():
-    Path("/tmp/fraud-heartbeat").touch()
+def heartbeat() -> None:
+    Path(f"/tmp/fraud-heartbeat-{os.getenv('WORKER_ROLE', 'worker')}").touch()
 
 
-def connect():
+def connect() -> tuple[pika.BlockingConnection, BlockingChannel]:
     params = pika.URLParameters(settings().rabbitmq_url.get_secret_value())
     params.heartbeat = 60
     params.blocked_connection_timeout = 30
@@ -52,7 +65,10 @@ def connect():
     return connection, channel
 
 
-def publish(channel, body, exchange, key, headers=None):
+def publish(
+    channel: BlockingChannel, body: bytes, exchange: str, key: str,
+    headers: dict[str, Any] | None = None,
+) -> None:
     channel.basic_publish(
         exchange, key, body, mandatory=True,
         properties=pika.BasicProperties(
@@ -61,7 +77,7 @@ def publish(channel, body, exchange, key, headers=None):
     )
 
 
-def publish_once(factory, channel):
+def publish_once(factory: sessionmaker[Session], channel: BlockingChannel) -> bool:
     with factory.begin() as session:
         row = session.scalar(select(Outbox).where(Outbox.published_at.is_(None))
                              .order_by(Outbox.created_at).with_for_update(skip_locked=True).limit(1))
@@ -72,7 +88,7 @@ def publish_once(factory, channel):
     return True
 
 
-def consume_once(factory, event, handler):
+def consume_once(factory: sessionmaker[Session], event: Event, handler: EventHandler) -> None:
     with factory.begin() as session:
         if session.bind.dialect.name == "postgresql":
             # Serialize by transaction across event types and replicas; also prevents missing-row races.
@@ -84,7 +100,7 @@ def consume_once(factory, event, handler):
         session.add(Inbox(id=event.event_id))
 
 
-def run_publisher(factory):
+def run_publisher(factory: sessionmaker[Session]) -> None:
     while True:
         connection = None
         try:
@@ -101,7 +117,10 @@ def run_publisher(factory):
                 connection.close()
 
 
-def run_consumer(factory, queue, handler, failure_handler=None):
+def run_consumer(
+    factory: sessionmaker[Session], queue: str, handler: EventHandler,
+    failure_handler: FailureHandler | None = None,
+) -> None:
     while True:
         connection = None
         try:
@@ -109,13 +128,16 @@ def run_consumer(factory, queue, handler, failure_handler=None):
             channel.basic_qos(prefetch_count=1)
             heartbeat()
 
-            def pulse():
+            def pulse() -> None:
                 heartbeat()
                 connection.call_later(5, pulse)
 
             connection.call_later(5, pulse)
 
-            def callback(ch, method, properties, body):
+            def callback(
+                ch: BlockingChannel, method: Basic.Deliver, properties: pika.BasicProperties,
+                body: bytes,
+            ) -> None:
                 attempts = int((properties.headers or {}).get("attempts", 0))
                 event = None
                 supported = False

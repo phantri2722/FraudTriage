@@ -1,53 +1,106 @@
-"""Stateless local ML scoring demo, without database or LLM calls."""
+"""Shared API factory; each service exposes only its own routes."""
 
-import logging
-import os
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from pathlib import Path
+from typing import Any
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
-from fraud_ml.predictor import Predictor
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session, sessionmaker
 
+from app.auth.dependencies import Principal, principal, require
+from app.auth.router import router as auth_router
+from app.cases.models import Case
+from app.cases.router import router as cases_router
+from app.core.config import Settings, settings
+from app.core.db import Outbox, database, now
+from app.ingestion.models import Transaction
 from app.transactions.router import router as transactions_router
 
-logger = logging.getLogger(__name__)
-REPO_ROOT = Path(__file__).resolve().parents[2]
 
+def create_app(
+    config: Settings | None = None, factory: sessionmaker[Session] | None = None
+) -> FastAPI:
+    config = config or settings()
+    engine, sessions = database(config.database_url) if factory is None else (None, factory)
 
-def create_app(artifact_path=None):
     @asynccontextmanager
-    async def lifespan(app):
-        model_path = Path(artifact_path or os.getenv("MODEL_PATH", "artifacts/model.joblib"))
-        if not model_path.is_absolute():
-            model_path = REPO_ROOT / model_path
-        app.state.model_error = None
-        try:
-            app.state.predictor = Predictor(model_path)
-            logger.info("Loaded model %s from %s", app.state.predictor.version, model_path)
-        except Exception as exc:
-            app.state.predictor = None
-            app.state.model_error = type(exc).__name__
-            logger.exception("Cannot load model from %s; scoring will return unscored", model_path)
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
+        if engine:
+            engine.dispose()
 
-    app = FastAPI(title="FraudTriage ML demo", version="0.3.0", lifespan=lifespan)
-    app.include_router(transactions_router)
+    if config.service not in {"ingestion", "cases"}:
+        raise ValueError("Only ingestion and cases expose HTTP APIs")
+    app = FastAPI(title=f"FraudTriage {config.service}", lifespan=lifespan)
+    app.state.config = config
+    app.state.factory = sessions
+    if config.service == "ingestion":
+        app.include_router(transactions_router)
+    else:
+        app.include_router(cases_router)
+        app.include_router(auth_router)
+
+    @app.exception_handler(SQLAlchemyError)
+    async def storage_unavailable(request: Request, exc: SQLAlchemyError) -> JSONResponse:
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "Storage unavailable; retry safely"},
+            headers={"Retry-After": "5"},
+        )
+
+    @app.get("/me", tags=["authentication"])
+    def identity(user: Principal = Depends(principal)) -> dict[str, str]:
+        return {"name": user.name, "role": user.role}
 
     @app.get("/health", tags=["health"])
-    def health():
+    def health() -> dict[str, str]:
         return {"status": "ok"}
 
     @app.get("/ready", tags=["health"])
-    def ready():
-        model_ok = app.state.predictor is not None
-        content = {"model": model_ok}
-        if not model_ok:
-            content.update(
-                error=app.state.model_error or "MODEL_UNAVAILABLE",
-                hint="Run training and start the API in the same uv environment; restart after training.",
+    def ready() -> dict[str, Any]:
+        with sessions() as session:
+            session.execute(text("SELECT 1"))
+            pending = session.scalar(
+                select(func.count()).select_from(Outbox).where(Outbox.published_at.is_(None))
             )
-        return JSONResponse(status_code=200 if model_ok else 503, content=content)
+            accepted = 0
+            if config.service == "ingestion":
+                accepted = session.scalar(
+                    select(func.count())
+                    .select_from(Transaction)
+                    .where(Transaction.data["processing"].as_string() == "accepted")
+                )
+
+        if pending >= config.max_backlog or accepted >= config.max_backlog:
+            raise HTTPException(503, "Processing backlog limit reached")
+        return {"status": "ready", "outbox_pending": pending, "transactions_pending": accepted}
+
+    @app.get("/metrics", tags=["health"])
+    def metrics(user: Principal = Depends(principal)) -> Response:
+        require(user, "internal", "lead")
+        with sessions() as session:
+            pending = session.scalar(
+                select(func.count()).select_from(Outbox).where(Outbox.published_at.is_(None))
+            )
+            records = session.scalar(
+                select(func.count()).select_from(
+                    Transaction if config.service == "ingestion" else Case
+                )
+            )
+            oldest = session.scalar(
+                select(func.min(Outbox.created_at)).where(Outbox.published_at.is_(None))
+            )
+            if oldest and oldest.tzinfo is None:
+                oldest = oldest.replace(tzinfo=now().tzinfo)
+            age = (now() - oldest).total_seconds() if oldest else 0
+        return Response(
+            f"fraud_outbox_pending {pending}\nfraud_records {records}\n"
+            f"fraud_outbox_oldest_seconds {age}\n",
+            media_type="text/plain; version=0.0.4",
+        )
 
     return app
 

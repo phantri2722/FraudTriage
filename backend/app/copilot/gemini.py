@@ -1,6 +1,8 @@
 """Small REST client: API key only in a header; errors never include it."""
 
 import math
+from collections.abc import Sequence
+from typing import Any
 
 import httpx
 
@@ -11,7 +13,7 @@ class ProviderError(RuntimeError):
     pass
 
 
-def call(model, method, body):
+def call(model: str, method: str, body: dict[str, Any]) -> dict[str, Any]:
     config = settings()
     key = config.gemini_api_key.get_secret_value()
     if not key:
@@ -29,7 +31,7 @@ def call(model, method, body):
     return response.json()
 
 
-def embed(texts, task="RETRIEVAL_DOCUMENT"):
+def embed(texts: Sequence[str], task: str = "RETRIEVAL_DOCUMENT") -> list[list[float]]:
     config = settings()
     requests = [{"model": f"models/{config.embedding_model}",
                  "content": {"parts": [{"text": value}]}, "taskType": task,

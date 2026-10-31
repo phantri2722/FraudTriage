@@ -1,4 +1,4 @@
-"""python -m app.worker {publisher,scoring,cases,copilot}"""
+"""Background processes: python -m app.worker {publisher,ingestion,scoring,cases,copilot}."""
 
 import logging
 import sys
@@ -11,7 +11,7 @@ from app.core.db import database
 from app.scoring.service import failed, handler, route
 
 
-def main():
+def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     config = settings()
     _, factory = database(config.database_url)
@@ -21,14 +21,14 @@ def main():
     elif role == "ingestion":
         from app.ingestion.service import project_result
         run_consumer(factory, "ingestion", project_result)
+    elif role == "cases":
+        from app.cases.service import event_handler
+        run_consumer(factory, "cases", event_handler)
     elif role == "scoring":
         # Fail startup rather than accepting work with a broken artifact.
         predictor = Predictor(config.model_path, verify_checksum=True)
         route(0, predictor.thresholds)
         run_consumer(factory, "scoring", handler(predictor), failed)
-    elif role == "cases":
-        from app.cases.service import event_handler
-        run_consumer(factory, "cases", event_handler)
     elif role == "copilot":
         from app.copilot.service import event_handler
         from app.copilot.service import failed as brief_failed

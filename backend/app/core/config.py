@@ -8,15 +8,14 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     service: str = "ingestion"
-    database_url: str = "postgresql+psycopg://ingestion:local@localhost:5432/ingestion"
+    case_url: str = "http://case-service:8000"
+    database_url: str = "postgresql+psycopg://fraudtriage:local@localhost:5432/fraudtriage"
     rabbitmq_url: SecretStr = SecretStr("amqp://fraud:local@localhost:5672/%2F")
     model_path: str = "artifacts/model.joblib"
     ingest_api_key: SecretStr = SecretStr("")
     analyst_api_key: SecretStr = SecretStr("")
     lead_api_key: SecretStr = SecretStr("")
     internal_api_key: SecretStr = SecretStr("")
-    scoring_url: str = "http://scoring-api:8000"
-    case_url: str = "http://case-api:8000"
     session_hours: int = 8
     session_cookie_secure: bool = False
     gemini_api_key: SecretStr = SecretStr("")
@@ -31,5 +30,5 @@ class Settings(BaseSettings):
 
 
 @lru_cache
-def settings():
+def settings() -> Settings:
     return Settings()
