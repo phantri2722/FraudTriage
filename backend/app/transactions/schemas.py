@@ -20,7 +20,7 @@ class TransactionInput(BaseModel):
 
     @field_validator("trans_date_trans_time")
     @classmethod
-    def dataset_clock(cls, value):
+    def dataset_clock(cls, value: datetime) -> datetime:
         if value.tzinfo is not None:
             raise ValueError("Demo uses Sparkov local time without timezone")
         return value

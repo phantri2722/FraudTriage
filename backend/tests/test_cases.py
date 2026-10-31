@@ -1,12 +1,12 @@
 import pytest
 from app.auth.dependencies import Principal, principal
-from app.cases.models import Audit
+from app.cases.models import Audit, Case
 from app.cases.service import Action, act, event_handler
 from app.core.broker import consume_once
 from app.core.config import Settings
-from app.core.db import Base, Outbox, Record
+from app.core.db import Base, Outbox
 from app.core.events import Event
-from app.event_api import create_app
+from app.main import create_app
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, func, select
@@ -35,7 +35,7 @@ def create_case(factory, risk="high", transaction_id="tx-case"):
 def test_case_creation_idempotent_and_minimizes_llm_evidence(factory):
     create_case(factory)
     with factory() as session:
-        assert session.scalar(select(func.count()).select_from(Record)) == 1
+        assert session.scalar(select(func.count()).select_from(Case)) == 1
         assert session.scalar(select(func.count()).select_from(Audit)) == 1
         payload = session.scalar(select(Outbox)).event["payload"]["evidence"]
         assert set(payload["transaction"]) == {"amt", "category", "trans_date_trans_time"}
@@ -46,8 +46,8 @@ def test_low_skips_case_and_unscored_enters_exception_queue(factory):
     create_case(factory, "low", "low")
     create_case(factory, None, "failed")
     with factory() as session:
-        assert session.get(Record, "low") is None
-        assert session.get(Record, "failed").data["priority"] == "exception"
+        assert session.get(Case, "low") is None
+        assert session.get(Case, "failed").data["priority"] == "exception"
 
 
 def test_workflow_stale_writes_permissions_and_audit(factory):
@@ -91,6 +91,6 @@ def test_brief_event_updates_read_model_without_changing_analyst_decision(factor
                   causation_id=event.event_id, payload={"summary": "Review evidence", "citations": []})
     consume_once(factory, brief, event_handler)
     with factory() as session:
-        data = session.get(Record, "tx-case").data
+        data = session.get(Case, "tx-case").data
         assert data["status"] == "closed" and data["outcome"] == "inconclusive"
         assert data["brief_status"] == "completed"

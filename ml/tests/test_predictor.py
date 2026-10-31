@@ -17,8 +17,8 @@ class FixedPipeline:
         return np.array([[1 - self.score, self.score]])
 
 
-@pytest.mark.parametrize("score,risk", [(0.19, "low"), (0.2, "medium"), (0.8, "high")])
-def test_new_model_inputs_and_inclusive_routing(tmp_path, score, risk):
+@pytest.mark.parametrize("score", [0.19, 0.2, 0.8])
+def test_model_inputs_and_score_snapshot(tmp_path, score):
     path = tmp_path / "model.joblib"
     joblib.dump({
         "pipeline": FixedPipeline(score),
@@ -27,8 +27,8 @@ def test_new_model_inputs_and_inclusive_routing(tmp_path, score, risk):
         "routing_version": "validation-test",
         "thresholds": [0.2, 0.8],
     }, path)
-    result = Predictor(path).score({
+    result = Predictor(path).predict({
         "amt": 100, "category": "shopping_net", "trans_date_trans_time": "2020-06-22T12:00:00",
     })
     assert result[0] == score
-    assert result[1] == risk
+    assert result[1] == {"amt": 100, "category": "shopping_net", "trans_time": 12}

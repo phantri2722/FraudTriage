@@ -1,4 +1,4 @@
-"""Restore one owner dump into a unique temporary database and validate it, then remove the test copy."""
+"""Restore the application dump into a unique temporary database and validate it, then remove the test copy."""
 
 import argparse
 import subprocess
@@ -26,7 +26,7 @@ def main():
         command("exec", "-T", "postgres", "pg_restore", "-U", "admin", "--no-owner",
                 "--no-acl", "--exit-on-error", "-d", temporary_db, temporary_file)
         result = command("exec", "-T", "postgres", "psql", "-U", "admin", "-d", temporary_db,
-                         "-At", "-c", "SELECT count(*) FROM records", capture_output=True, text=True)
+                         "-At", "-c", "SELECT count(*) FROM ingestion.transactions", capture_output=True, text=True)
         print(f"Restore check passed; readable records: {int(result.stdout.strip())}")
     finally:
         if created:

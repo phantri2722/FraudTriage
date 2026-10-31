@@ -1,11 +1,13 @@
-import httpx
 import pytest
+from app.cases.models import Case
 from app.core.broker import consume_once
 from app.core.config import settings
-from app.core.db import Base, Record
+from app.core.db import Base
 from app.core.events import Event
+from app.ingestion.models import Transaction
 from app.ingestion.service import accept, project_result
-from app.reconcile import reconcile
+from app.scoring.models import ScoringResult
+from app.scoring.service import handler
 from app.transactions.schemas import TransactionInput
 from fastapi import HTTPException
 from sqlalchemy import create_engine
@@ -38,20 +40,24 @@ def test_published_request_still_counts_toward_inflight_limit(factory, monkeypat
     accept(factory, TransactionInput(**{**PAYLOAD, "transaction_id": "tx-other"}))
 
 
-def test_reconciliation_repairs_missing_projection_idempotently(factory):
+def test_scoring_persists_result_and_event_before_case_projection(factory):
     first = accept(factory, TransactionInput(**PAYLOAD))
+    event = Event(event_type="transaction.accepted", transaction_id="tx", correlation_id="corr",
+                  payload={"transaction": PAYLOAD, "accepted_at": first["accepted_at"]})
 
-    def response(request):
-        return httpx.Response(200, json={"id": "tx", "processing": "scored", "score": .9,
-            "risk": "high", "run_id": "original-run", "correlation_id": "correlation"})
+    class Model:
+        thresholds = [0.2, 0.8]
+        version = "test"
+        routing_version = "test"
 
-    with httpx.Client(base_url="http://scoring", transport=httpx.MockTransport(response)) as client:
-        assert reconcile(factory, client) == 1
-        assert reconcile(factory, client) == 0
+        def predict(self, transaction):
+            return 0.9, {"amt": 100}
+
+    consume_once(factory, event, handler(Model()))
     with factory() as session:
-        data = session.get(Record, "tx").data
-        assert data["score"] == .9 and data["fingerprint"] == first["fingerprint"]
-        assert data["transaction"] == first["transaction"]
+        assert session.get(Transaction, "tx").data["processing"] == "accepted"
+        assert session.get(ScoringResult, "tx").data["score"] == 0.9
+        assert session.get(Case, "tx") is None
 
 
 def test_rate_limit_is_shared_durable_and_does_not_reject_safe_retry(factory, monkeypatch):

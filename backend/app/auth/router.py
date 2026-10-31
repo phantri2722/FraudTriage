@@ -1,7 +1,9 @@
+from typing import Any
+
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field, SecretStr, field_validator
 
-from app.auth.dependencies import principal
+from app.auth.dependencies import Principal, principal
 from app.auth.service import COOKIE, login, logout, session_identity
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
@@ -13,12 +15,12 @@ class Credentials(BaseModel):
 
     @field_validator("username", mode="before")
     @classmethod
-    def normalize(cls, value):
+    def normalize(cls, value: Any) -> Any:
         return value.strip().lower() if isinstance(value, str) else value
 
 
 @router.post("/login")
-def sign_in(body: Credentials, request: Request, response: Response):
+def sign_in(body: Credentials, request: Request, response: Response) -> dict[str, str]:
     from app.auth.dependencies import check_origin
     check_origin(request)
     config = request.app.state.config
@@ -32,7 +34,9 @@ def sign_in(body: Credentials, request: Request, response: Response):
 
 
 @router.get("/me")
-def current(request: Request, response: Response, user=Depends(principal)):
+def current(
+    request: Request, response: Response, user: Principal = Depends(principal),
+) -> dict[str, str]:
     response.headers["Cache-Control"] = "no-store"
     token = request.cookies.get(COOKIE)
     return session_identity(request.app.state.factory, token) if token else {
@@ -41,7 +45,9 @@ def current(request: Request, response: Response, user=Depends(principal)):
 
 
 @router.post("/logout", status_code=204)
-def sign_out(request: Request, response: Response, user=Depends(principal)):
+def sign_out(
+    request: Request, response: Response, user: Principal = Depends(principal),
+) -> None:
     token = request.cookies.get(COOKIE)
     if token:
         logout(request.app.state.factory, token)

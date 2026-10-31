@@ -34,13 +34,6 @@ class Predictor:
             raise ValueError("Invalid model output")
         return score, frame.iloc[0].to_dict()
 
-    def score(self, transaction: dict) -> tuple[float, str, dict]:
-        """Compatibility API for the original local demo."""
-        score, snapshot = self.predict(transaction)
-        medium, high = self.thresholds
-        risk = "high" if score >= high else "medium" if score >= medium else "low"
-        return score, risk, snapshot
-
 
 class BaselinePredictor:
     """Compatibility loader for the upstream notebook's binary artifact."""

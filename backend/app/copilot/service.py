@@ -2,14 +2,17 @@ import hashlib
 import json
 import re
 import time
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.orm import Session
 
 from app.copilot.gemini import call
 from app.copilot.knowledge import retrieve
+from app.copilot.models import BriefJob
 from app.core.config import settings
-from app.core.db import Record, emit, now
-from app.core.events import derived
+from app.core.db import emit, now
+from app.core.events import Event, derived
 
 PROMPT_VERSION = "case-brief-v1"
 SYSTEM = """Bạn là trợ lý soạn hồ sơ điều tra giả lập. Viết tiếng Việt.
@@ -46,7 +49,9 @@ class Brief(Strict):
     limitations: list[str] = Field(min_length=1, max_length=8)
 
 
-def validate_brief(brief, evidence, documents):
+def validate_brief(
+    brief: Brief, evidence: dict[str, Any], documents: list[dict[str, str]],
+) -> None:
     ids = {d["chunk_id"] for d in documents}
     for step in brief.checklist:
         if not set(step.chunk_ids) <= ids:
@@ -68,8 +73,8 @@ def validate_brief(brief, evidence, documents):
             raise ValueError("Brief claims unavailable confirmation")
 
 
-def event_handler(session, event):
-    if session.get(Record, event.event_id):
+def event_handler(session: Session, event: Event) -> None:
+    if session.get(BriefJob, event.event_id):
         return
     started = time.monotonic()
     config = settings()
@@ -102,15 +107,15 @@ def event_handler(session, event):
             "usage": response.get("usageMetadata", {}),
             "generation_latency_ms": (time.monotonic() - started) * 1000,
             "brief_latency_ms": (now() - event.occurred_at).total_seconds() * 1000}
-    session.add(Record(id=event.event_id, data=data))
+    session.add(BriefJob(id=event.event_id, data=data))
     emit(session, derived(event, "brief.completed", data))
 
 
-def failed(session, event, exc):
-    if session.get(Record, event.event_id):
+def failed(session: Session, event: Event, exc: Exception) -> None:
+    if session.get(BriefJob, event.event_id):
         return
     data = {"job_id": event.event_id, "error": type(exc).__name__, "status": "failed",
             "prompt_version": PROMPT_VERSION,
             "model": settings().llm_model, "terminal_failure": True}
-    session.add(Record(id=event.event_id, data=data))
+    session.add(BriefJob(id=event.event_id, data=data))
     emit(session, derived(event, "brief.failed", data))

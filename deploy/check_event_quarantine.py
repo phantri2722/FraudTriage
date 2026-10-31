@@ -6,7 +6,8 @@ from uuid import uuid4
 
 from app.core.broker import connect, publish
 from app.core.config import settings
-from app.core.db import Record, database
+from app.core.db import database
+from app.scoring.models import ScoringResult
 
 connection, channel = connect()
 transaction_id = f"contract-check-{uuid4().hex}"
@@ -26,7 +27,7 @@ try:
         raise AssertionError("Unsupported schema was not quarantined")
     _, factory = database(settings().database_url)
     with factory() as session:
-        assert session.get(Record, transaction_id) is None
+        assert session.get(ScoringResult, transaction_id) is None
     print("Unsupported schema quarantined; no false scoring result was created.")
 finally:
     connection.close()

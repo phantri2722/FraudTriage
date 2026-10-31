@@ -5,7 +5,7 @@ from app.auth.models import Session, User
 from app.auth.service import COOKIE, digest_token, hash_password, seed_users, verify_password
 from app.core.config import Settings
 from app.core.db import Base, now
-from app.event_api import create_app
+from app.main import create_app
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker

@@ -1,5 +1,6 @@
 name: fraudtriage
 
+# One image, four business services. Each service supervises its own publisher/consumer.
 x-app: &app
   build: .
   image: fraudtriage-app:local
@@ -7,17 +8,22 @@ x-app: &app
   init: true
   environment: &common
     RABBITMQ_URL: amqp://fraud:${RABBITMQ_PASSWORD:?Run deploy/configure.py}@rabbitmq:5672/%2F
-    INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Run deploy/configure.py}
+    INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+    ANALYST_API_KEY: ${ANALYST_API_KEY}
+    LEAD_API_KEY: ${LEAD_API_KEY}
+    SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+    MAX_BACKLOG: ${MAX_BACKLOG:-10000}
+    MAX_INGEST_PER_SECOND: ${MAX_INGEST_PER_SECOND:-250}
   volumes:
     - ./artifacts:/app/artifacts:ro
   healthcheck:
-    test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready', timeout=3)"]
+    test: [CMD, python, deploy/worker_health.py]
     interval: 15s
     timeout: 5s
-    start_period: 15s
+    start_period: 20s
     retries: 3
   depends_on:
-    postgres: {condition: service_healthy}
+    setup: {condition: service_completed_successfully}
     rabbitmq: {condition: service_healthy}
 
 services:
@@ -30,7 +36,6 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run deploy/configure.py}
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      - ./deploy/init-db.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
     healthcheck:
       test: [CMD-SHELL, pg_isready -U admin -d admin]
       interval: 3s
@@ -54,209 +59,69 @@ services:
       timeout: 5s
       retries: 30
 
-  database-setup:
+  setup:
     <<: *app
     restart: "no"
     healthcheck: {disable: true}
-    command: [python, deploy/prepare_databases.py]
+    command: [python, deploy/setup.py]
     environment:
+      DATABASE_URL: postgresql+psycopg://fraudtriage:${APP_DB_PASSWORD}@postgres/fraudtriage
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
       INGESTION_DB_PASSWORD: ${INGESTION_DB_PASSWORD:?Run deploy/configure.py}
       SCORING_DB_PASSWORD: ${SCORING_DB_PASSWORD:?Run deploy/configure.py}
       CASES_DB_PASSWORD: ${CASES_DB_PASSWORD:?Run deploy/configure.py}
       COPILOT_DB_PASSWORD: ${COPILOT_DB_PASSWORD:?Run deploy/configure.py}
+      ANALYST_PASSWORD: ${ANALYST_PASSWORD}
+      LEAD_PASSWORD: ${LEAD_PASSWORD}
     depends_on:
       postgres: {condition: service_healthy}
-
-  migrate-ingestion:
-    <<: *app
-    restart: "no"
-    healthcheck: {disable: true}
-    command: [python, deploy/migrate.py]
-    environment:
-      <<: *common
-      SERVICE: ingestion
-      DATABASE_URL: postgresql+psycopg://ingestion:${INGESTION_DB_PASSWORD}@postgres/ingestion
-    depends_on:
-      database-setup: {condition: service_completed_successfully}
-
-  migrate-scoring:
-    <<: *app
-    restart: "no"
-    healthcheck: {disable: true}
-    command: [python, deploy/migrate.py]
-    environment:
-      <<: *common
-      SERVICE: scoring
-      DATABASE_URL: postgresql+psycopg://scoring:${SCORING_DB_PASSWORD}@postgres/scoring
-    depends_on:
-      database-setup: {condition: service_completed_successfully}
 
   ingestion-api:
     <<: *app
     ports: ["127.0.0.1:8000:8000"]
-    environment: &ingestion
+    environment:
       <<: *common
       SERVICE: ingestion
-      DATABASE_URL: postgresql+psycopg://ingestion:${INGESTION_DB_PASSWORD}@postgres/ingestion
+      DATABASE_URL: postgresql+psycopg://ft_ingestion:${INGESTION_DB_PASSWORD}@postgres/fraudtriage
       INGEST_API_KEY: ${INGEST_API_KEY}
-      ANALYST_API_KEY: ${ANALYST_API_KEY}
-      LEAD_API_KEY: ${LEAD_API_KEY}
-      MAX_BACKLOG: ${MAX_BACKLOG:-10000}
-      MAX_INGEST_PER_SECOND: ${MAX_INGEST_PER_SECOND:-250}
-    depends_on:
-      migrate-ingestion: {condition: service_completed_successfully}
-
-  ingestion-publisher:
-    <<: *app
-    command: [python, -m, app.worker, publisher]
-    healthcheck: &worker-health
-      test: [CMD, python, deploy/worker_health.py]
-      interval: 15s
-      timeout: 5s
-      start_period: 15s
-      retries: 3
-    environment: *ingestion
-    depends_on:
-      migrate-ingestion: {condition: service_completed_successfully}
-
-  ingestion-consumer:
-    <<: *app
-    command: [python, -m, app.worker, ingestion]
-    environment: *ingestion
-    healthcheck: *worker-health
-    depends_on:
-      migrate-ingestion: {condition: service_completed_successfully}
-
-  ingestion-reconciler:
-    <<: *app
-    command: [python, -m, app.reconcile]
-    environment: *ingestion
-    healthcheck: *worker-health
-    depends_on:
-      migrate-ingestion: {condition: service_completed_successfully}
-
-  scoring-api:
-    <<: *app
-    environment: &scoring
-      <<: *common
-      SERVICE: scoring
-      DATABASE_URL: postgresql+psycopg://scoring:${SCORING_DB_PASSWORD}@postgres/scoring
-    depends_on:
-      migrate-scoring: {condition: service_completed_successfully}
 
   scoring-worker:
     <<: *app
-    command: [python, -m, app.worker, scoring]
-    healthcheck: *worker-health
-    environment: *scoring
-    depends_on:
-      migrate-scoring: {condition: service_completed_successfully}
-
-  scoring-publisher:
-    <<: *app
-    command: [python, -m, app.worker, publisher]
-    healthcheck: *worker-health
-    environment: *scoring
-    depends_on:
-      migrate-scoring: {condition: service_completed_successfully}
-
-  migrate-cases:
-    <<: *app
-    restart: "no"
-    healthcheck: {disable: true}
-    command: [python, deploy/migrate.py]
-    environment: &cases
-      <<: *common
-      SERVICE: cases
-      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
-      DATABASE_URL: postgresql+psycopg://cases:${CASES_DB_PASSWORD}@postgres/cases
-      ANALYST_API_KEY: ${ANALYST_API_KEY}
-      LEAD_API_KEY: ${LEAD_API_KEY}
-    depends_on:
-      database-setup: {condition: service_completed_successfully}
-
-  auth-setup:
-    <<: *app
-    restart: "no"
-    healthcheck: {disable: true}
-    command: [python, deploy/seed_users.py]
     environment:
-      <<: *cases
-      ANALYST_PASSWORD: ${ANALYST_PASSWORD:?Run deploy/configure.py}
-      LEAD_PASSWORD: ${LEAD_PASSWORD:?Run deploy/configure.py}
-    depends_on:
-      migrate-cases: {condition: service_completed_successfully}
+      <<: *common
+      SERVICE: scoring
+      DATABASE_URL: postgresql+psycopg://ft_scoring:${SCORING_DB_PASSWORD}@postgres/fraudtriage
 
-  case-api:
+  case-service:
     <<: *app
     ports: ["127.0.0.1:8001:8000"]
-    environment: *cases
-    depends_on:
-      auth-setup: {condition: service_completed_successfully}
-
-  case-consumer:
-    <<: *app
-    command: [python, -m, app.worker, cases]
-    healthcheck: *worker-health
-    environment: *cases
-    depends_on:
-      migrate-cases: {condition: service_completed_successfully}
-
-  case-publisher:
-    <<: *app
-    command: [python, -m, app.worker, publisher]
-    healthcheck: *worker-health
-    environment: *cases
-    depends_on:
-      migrate-cases: {condition: service_completed_successfully}
-
-  migrate-copilot:
-    <<: *app
-    restart: "no"
-    healthcheck: {disable: true}
-    command: [python, deploy/migrate.py]
-    environment: &copilot
+    environment:
       <<: *common
-      SERVICE: copilot
-      DATABASE_URL: postgresql+psycopg://copilot:${COPILOT_DB_PASSWORD}@postgres/copilot
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      LLM_MODEL: ${LLM_MODEL:-gemini-3.5-flash-lite}
-      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-gemini-embedding-001}
-      PLAYBOOK_VERSION: ${PLAYBOOK_VERSION:-demo-v1}
-    depends_on:
-      database-setup: {condition: service_completed_successfully}
+      SERVICE: cases
+      DATABASE_URL: postgresql+psycopg://ft_cases:${CASES_DB_PASSWORD}@postgres/fraudtriage
 
   indexer:
     <<: *app
     restart: "no"
     healthcheck: {disable: true}
     command: [python, deploy/index_playbook.py]
-    environment: *copilot
-    depends_on:
-      migrate-copilot: {condition: service_completed_successfully}
+    environment: &copilot
+      <<: *common
+      SERVICE: copilot
+      DATABASE_URL: postgresql+psycopg://ft_copilot:${COPILOT_DB_PASSWORD}@postgres/fraudtriage
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-gemini-3.5-flash-lite}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-gemini-embedding-001}
+      PLAYBOOK_VERSION: ${PLAYBOOK_VERSION:-demo-v1}
 
   copilot-worker:
     <<: *app
-    command: [python, -m, app.worker, copilot]
-    healthcheck: *worker-health
     environment: *copilot
     depends_on:
+      setup: {condition: service_completed_successfully}
+      rabbitmq: {condition: service_healthy}
       indexer: {condition: service_completed_successfully}
-
-  copilot-publisher:
-    <<: *app
-    command: [python, -m, app.worker, publisher]
-    healthcheck: *worker-health
-    environment: *copilot
-    depends_on:
-      migrate-copilot: {condition: service_completed_successfully}
-
-  copilot-api:
-    <<: *app
-    environment: *copilot
-    depends_on:
-      migrate-copilot: {condition: service_completed_successfully}
 
   prometheus:
     image: prom/prometheus:v3.7.3
@@ -274,8 +139,8 @@ services:
     restart: unless-stopped
     ports: ["127.0.0.1:${DASHBOARD_PORT:-8088}:80"]
     depends_on:
-      case-api: {condition: service_started}
-      ingestion-api: {condition: service_started}
+      ingestion-api: {condition: service_healthy}
+      case-service: {condition: service_healthy}
 
   trainer:
     <<: *app
