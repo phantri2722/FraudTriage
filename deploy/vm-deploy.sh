@@ -40,7 +40,11 @@ rollback() {
             postgres rabbitmq setup ingestion-api scoring-worker case-service dashboard caddy || true
     fi
 }
-trap rollback ERR
+on_exit() {
+    local status=$?
+    if (( status != 0 )); then rollback; fi
+}
+trap on_exit EXIT
 metadata='http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token'
 token="$(curl -fsS -H 'Metadata-Flavor: Google' "$metadata" | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')"
 printf '%s' "$token" | docker login -u oauth2accesstoken --password-stdin \
@@ -79,6 +83,5 @@ for attempt in {1..12}; do
     sleep 10
 done
 [[ "$https_ready" == true ]] || { echo 'HTTPS health check failed' >&2; exit 1; }
-trap - ERR
 printf '%s\n' "$release_id" > .release-id
 echo "Release $release_id is healthy at https://$hostname"
