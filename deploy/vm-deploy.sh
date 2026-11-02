@@ -69,7 +69,16 @@ compose=(docker compose --env-file .env --env-file .release.env \
 "${compose[@]}" up -d --no-build --wait \
     postgres rabbitmq setup ingestion-api scoring-worker case-service dashboard caddy
 "${compose[@]}" exec -T ingestion-api python scripts/smoke.py
-curl -fsS "https://$hostname/healthz" >/dev/null
+https_ready=false
+for attempt in {1..12}; do
+    if curl -fsS --connect-timeout 5 --max-time 10 "https://$hostname/healthz" >/dev/null 2>&1; then
+        https_ready=true
+        break
+    fi
+    echo "Waiting for HTTPS certificate and health check ($attempt/12)" >&2
+    sleep 10
+done
+[[ "$https_ready" == true ]] || { echo 'HTTPS health check failed' >&2; exit 1; }
 trap - ERR
 printf '%s\n' "$release_id" > .release-id
 echo "Release $release_id is healthy at https://$hostname"
