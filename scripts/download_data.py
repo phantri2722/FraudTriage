@@ -1,5 +1,6 @@
 """Download the public dataset specified by the assignment (about 202 MB zipped)."""
 
+import argparse
 import shutil
 import zipfile
 from pathlib import Path
@@ -9,8 +10,11 @@ URL = "https://www.kaggle.com/api/v1/datasets/download/kartik2112/fraud-detectio
 
 
 def main():
-    directory = Path("datasets")
-    directory.mkdir(exist_ok=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--directory", type=Path, default=Path("datasets"))
+    args = parser.parse_args()
+    directory = args.directory
+    directory.mkdir(parents=True, exist_ok=True)
     archive = directory / "sparkov.zip"
     if not archive.exists():
         temporary = directory / "sparkov.zip.part"

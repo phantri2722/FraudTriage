@@ -202,8 +202,8 @@ def train(args):
     joblib.dump(artifact, args.artifact)
     checksum = hashlib.sha256(Path(args.artifact).read_bytes()).hexdigest()
     Path(f"{args.artifact}.sha256").write_text(checksum + "\n", encoding="utf-8")
-    Path("reports").mkdir(exist_ok=True)
-    Path("reports/ml_metrics.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    Path(args.report).parent.mkdir(parents=True, exist_ok=True)
+    Path(args.report).write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps({"selected": selected, "test": report["models"][selected]["test"]}, indent=2))
 
 
@@ -214,5 +214,6 @@ if __name__ == "__main__":
     parser.add_argument("--train-rows", type=int, default=150_000)
     parser.add_argument("--test-rows", type=int, default=30_000)
     parser.add_argument("--artifact", default="artifacts/model.joblib")
+    parser.add_argument("--report", default="reports/ml_metrics.json")
     with threadpool_limits(limits=1):
         train(parser.parse_args())
