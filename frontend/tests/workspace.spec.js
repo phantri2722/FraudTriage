@@ -1,6 +1,22 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 
+test("login fits common desktop and phone viewports", async ({ page }) => {
+  for (const viewport of [
+    { width: 1366, height: 768 },
+    { width: 390, height: 844 },
+    { width: 375, height: 667 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: /Vào không gian/ })).toBeVisible();
+    const scrollHeight = await page.evaluate(
+      () => document.documentElement.scrollHeight,
+    );
+    expect(scrollHeight).toBeLessThanOrEqual(viewport.height);
+  }
+});
+
 let env = {};
 try {
   env = Object.fromEntries(
