@@ -169,17 +169,18 @@ def train(args):
         "Same three features and chronological split for all candidates. Test is reporting only."
     )
     report["selected_model"] = selected
-    for name, pipeline in candidates.items():
-        report["models"][name]["test"] = metrics(
-            test.is_fraud,
-            pipeline.predict_proba(xtest)[:, 1],
-            *report["models"][name]["thresholds"],
-        )
-    rule_thresholds = np.quantile(training.amt, [0.95, 0.99])
-    report["rule_amount_baseline"] = {
-        "thresholds_from_train": rule_thresholds.tolist(),
-        "test": metrics(test.is_fraud, test.amt.to_numpy(), *rule_thresholds),
-    }
+    if not args.skip_test_report:
+        for name, pipeline in candidates.items():
+            report["models"][name]["test"] = metrics(
+                test.is_fraud,
+                pipeline.predict_proba(xtest)[:, 1],
+                *report["models"][name]["thresholds"],
+            )
+        rule_thresholds = np.quantile(training.amt, [0.95, 0.99])
+        report["rule_amount_baseline"] = {
+            "thresholds_from_train": rule_thresholds.tolist(),
+            "test": metrics(test.is_fraud, test.amt.to_numpy(), *rule_thresholds),
+        }
     # Version input data independently from model/configuration so experiments are distinguishable.
     data_hash = hashlib.sha256(source.to_csv(index=False).encode()).hexdigest()[:12]
     version = hashlib.sha256(json.dumps({
@@ -204,7 +205,8 @@ def train(args):
     Path(f"{args.artifact}.sha256").write_text(checksum + "\n", encoding="utf-8")
     Path(args.report).parent.mkdir(parents=True, exist_ok=True)
     Path(args.report).write_text(json.dumps(report, indent=2), encoding="utf-8")
-    print(json.dumps({"selected": selected, "test": report["models"][selected]["test"]}, indent=2))
+    print(json.dumps({"selected": selected, "validation": report["models"][selected]["validation"],
+                      "test": report["models"][selected].get("test")}, indent=2))
 
 
 if __name__ == "__main__":
@@ -215,5 +217,6 @@ if __name__ == "__main__":
     parser.add_argument("--test-rows", type=int, default=30_000)
     parser.add_argument("--artifact", default="artifacts/model.joblib")
     parser.add_argument("--report", default="reports/ml_metrics.json")
+    parser.add_argument("--skip-test-report", action="store_true")
     with threadpool_limits(limits=1):
         train(parser.parse_args())

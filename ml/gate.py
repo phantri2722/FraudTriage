@@ -10,6 +10,8 @@ def compare(candidate: dict, baseline: dict, *, min_ap_gain: float,
             max_recall_loss: float, max_review_rate: float) -> dict:
     if candidate["evaluation_dataset_sha256"] != baseline["evaluation_dataset_sha256"]:
         raise ValueError("Candidate and baseline must use the same evaluation dataset")
+    if candidate["rows"] != baseline["rows"]:
+        raise ValueError("Candidate and baseline must evaluate the same number of rows")
     current = candidate["metrics"]
     previous = baseline["metrics"]
     values = {

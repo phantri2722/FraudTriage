@@ -63,13 +63,15 @@ jobs:
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
           GCP_REGION: ${{ vars.GCP_REGION }}
+          ML_MAX_REVIEW_RATE: ${{ vars.ML_MAX_REVIEW_RATE }}
         run: |
           set -euo pipefail
+          test -n "$ML_MAX_REVIEW_RATE"
           image="$(cat app-image.txt)"
           gcloud run jobs update fraudtriage-ml \
             --project="$GCP_PROJECT_ID" --region="$GCP_REGION" \
             --image="$image" --command=python --args=deploy/ml_job.py \
-            --set-env-vars="RELEASE_ID=$GITHUB_SHA" --quiet
+            --set-env-vars="RELEASE_ID=$GITHUB_SHA,ML_MAX_REVIEW_RATE=$ML_MAX_REVIEW_RATE" --quiet
           gcloud run jobs execute fraudtriage-ml \
             --project="$GCP_PROJECT_ID" --region="$GCP_REGION" --wait --quiet
   deploy:
@@ -92,6 +94,12 @@ jobs:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
         run: |
           set -euo pipefail
+          bucket="gs://fraudtriage-886585826488-ml"
+          gcloud storage cp "$bucket/runs/$GITHUB_SHA/gate.json" gate.json
+          jq -e '.passed == true' gate.json >/dev/null
+          expected="$(jq -r '.baseline_release_id // empty' gate.json)"
+          current="$(gcloud storage cat "$bucket/champion.json" 2>/dev/null | jq -r '.release_id' || true)"
+          test "$expected" = "$current"
           tar -czf release.tar.gz compose.yaml deploy/Caddyfile deploy/compose.gcp.yaml \
             deploy/init_vm_env.py deploy/vm-deploy.sh
           gcloud compute scp release.tar.gz fraudtriage-demo:/tmp/release.tar.gz \
@@ -104,3 +112,10 @@ jobs:
           gcloud compute ssh fraudtriage-demo \
             --project="$GCP_PROJECT_ID" --zone=asia-southeast1-a \
             --tunnel-through-iap --quiet --command="$remote"
+          jq -n --arg release_id "$GITHUB_SHA" \
+            --arg model_uri "$bucket/runs/$GITHUB_SHA/model.joblib" \
+            --arg app_image "$app_image" --arg dashboard_image "$dashboard_image" \
+            '{release_id:$release_id,model_uri:$model_uri,app_image:$app_image,dashboard_image:$dashboard_image}' \
+            > release.json
+          gcloud storage cp release.json "$bucket/releases/$GITHUB_SHA.json"
+          gcloud storage cp release.json "$bucket/champion.json"

@@ -4,7 +4,7 @@ from ml.gate import compare
 
 
 def report(ap, recall, review, data="frozen-v1"):
-    return {"evaluation_dataset_sha256": data,
+    return {"evaluation_dataset_sha256": data, "rows": 100,
             "metrics": {"pr_auc_average_precision": ap, "recall_at_top1pct": recall,
                         "routing": {"review_rate": review}}}
 
