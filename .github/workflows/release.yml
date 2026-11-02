@@ -1,0 +1,121 @@
+name: build release images
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: fraudtriage-release
+  cancel-in-progress: false
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_CI_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Configure Artifact Registry
+        run: gcloud auth configure-docker "${{ vars.GCP_REGION }}-docker.pkg.dev" --quiet
+      - name: Build and push immutable images
+        env:
+          REGISTRY: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/fraudtriage
+        run: |
+          set -euo pipefail
+          docker build -t "$REGISTRY/app:$GITHUB_SHA" .
+          docker build -t "$REGISTRY/dashboard:$GITHUB_SHA" frontend
+          docker push "$REGISTRY/app:$GITHUB_SHA"
+          docker push "$REGISTRY/dashboard:$GITHUB_SHA"
+          docker inspect --format='{{index .RepoDigests 0}}' "$REGISTRY/app:$GITHUB_SHA" > app-image.txt
+          docker inspect --format='{{index .RepoDigests 0}}' "$REGISTRY/dashboard:$GITHUB_SHA" > dashboard-image.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-images-${{ github.sha }}
+          path: |
+            app-image.txt
+            dashboard-image.txt
+          retention-days: 90
+  ml:
+    needs: images
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-images-${{ github.sha }}
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_CI_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Run versioned training on Cloud Run Jobs
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION }}
+          ML_MAX_REVIEW_RATE: ${{ vars.ML_MAX_REVIEW_RATE }}
+        run: |
+          set -euo pipefail
+          test -n "$ML_MAX_REVIEW_RATE"
+          image="$(cat app-image.txt)"
+          gcloud run jobs update fraudtriage-ml \
+            --project="$GCP_PROJECT_ID" --region="$GCP_REGION" \
+            --image="$image" --command=python --args=deploy/ml_job.py \
+            --set-env-vars="RELEASE_ID=$GITHUB_SHA,ML_MAX_REVIEW_RATE=$ML_MAX_REVIEW_RATE" --quiet
+          gcloud run jobs execute fraudtriage-ml \
+            --project="$GCP_PROJECT_ID" --region="$GCP_REGION" --wait --quiet
+  deploy:
+    needs: ml
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-images-${{ github.sha }}
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_CI_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Deploy immutable images and model to VM
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          bucket="gs://fraudtriage-886585826488-ml"
+          gcloud storage cp "$bucket/runs/$GITHUB_SHA/gate.json" gate.json
+          jq -e '.passed == true' gate.json >/dev/null
+          expected="$(jq -r '.baseline_release_id // empty' gate.json)"
+          current="$(gcloud storage cat "$bucket/champion.json" 2>/dev/null | jq -r '.release_id' || true)"
+          test "$expected" = "$current"
+          tar -czf release.tar.gz compose.yaml deploy/Caddyfile deploy/compose.gcp.yaml \
+            deploy/init_vm_env.py deploy/vm-deploy.sh
+          gcloud compute scp release.tar.gz fraudtriage-demo:/tmp/release.tar.gz \
+            --project="$GCP_PROJECT_ID" --zone=asia-southeast1-a \
+            --tunnel-through-iap --quiet
+          app_image="$(cat app-image.txt)"
+          dashboard_image="$(cat dashboard-image.txt)"
+          printf -v remote 'sudo mkdir -p /opt/fraudtriage && sudo tar -xzf /tmp/release.tar.gz -C /opt/fraudtriage && sudo bash /opt/fraudtriage/deploy/vm-deploy.sh %q %q %q' \
+            "$GITHUB_SHA" "$app_image" "$dashboard_image"
+          gcloud compute ssh fraudtriage-demo \
+            --project="$GCP_PROJECT_ID" --zone=asia-southeast1-a \
+            --tunnel-through-iap --quiet --command="$remote"
+          jq -n --arg release_id "$GITHUB_SHA" \
+            --arg model_uri "$bucket/runs/$GITHUB_SHA/model.joblib" \
+            --arg app_image "$app_image" --arg dashboard_image "$dashboard_image" \
+            '{release_id:$release_id,model_uri:$model_uri,app_image:$app_image,dashboard_image:$dashboard_image}' \
+            > release.json
+          gcloud storage cp release.json "$bucket/releases/$GITHUB_SHA.json"
+          gcloud storage cp release.json "$bucket/champion.json"

@@ -79,7 +79,7 @@ Provider lỗi chỉ ảnh hưởng brief, không cản scoring/analyst.
 Alembic 0001–0005 tạo trực tiếp bốn schema và các bảng theo service. Migration
 chỉ chạy trong setup; quyền admin/migration không cấp cho runtime.
 Xem [migration](docs/migrations.md), [vận hành](docs/operations.md),
-[hợp đồng sự kiện](contracts/README.md).
+[hợp đồng sự kiện](contracts/README.md) và [CI/CD GCP](docs/cicd-gcp.md).
 
 ```powershell
 uv run ruff check .

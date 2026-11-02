@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Invoked as root on the dedicated VM after the release bundle is copied there.
+release_id="${1:?full Git SHA required}"
+app_image="${2:?app image digest required}"
+dashboard_image="${3:?dashboard image digest required}"
+[[ "$release_id" =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid release ID' >&2; exit 2; }
+[[ "$app_image" == *@sha256:* && "$dashboard_image" == *@sha256:* ]] || {
+    echo 'Both images must be pinned by digest' >&2; exit 2;
+}
+cd /opt/fraudtriage
+python3 deploy/init_vm_env.py
+hostname="fraudtriage.34.124.164.201.sslip.io"
+bucket="fraudtriage-886585826488-ml"
+model_path="runs/$release_id/model.joblib"
+mkdir -p artifacts
+backup="artifacts/rollback-$(date +%Y%m%d%H%M%S)"
+mkdir -p "$backup"
+chmod 700 "$backup"
+for file in .release.env artifacts/model.joblib artifacts/model.joblib.sha256; do
+    if [[ -f "$file" ]]; then cp "$file" "$backup/$(basename "$file")"; fi
+done
+if [[ -f .release.env ]]; then
+    docker compose --env-file .env --env-file .release.env \
+        -f compose.yaml -f deploy/compose.gcp.yaml \
+        exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -U admin -d fraudtriage -Fc' \
+        > "$backup/fraudtriage.dump"
+fi
+rollback() {
+    echo 'Release failed; restoring previous image and model files' >&2
+    for file in .release.env artifacts/model.joblib artifacts/model.joblib.sha256; do
+        if [[ -f "$backup/$(basename "$file")" ]]; then
+            cp "$backup/$(basename "$file")" "$file"
+        fi
+    done
+    if [[ -f .release.env ]]; then
+        docker compose --env-file .env --env-file .release.env \
+            -f compose.yaml -f deploy/compose.gcp.yaml up -d --no-build \
+            postgres rabbitmq setup ingestion-api scoring-worker case-service dashboard caddy || true
+    fi
+}
+trap rollback ERR
+metadata='http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token'
+token="$(curl -fsS -H 'Metadata-Flavor: Google' "$metadata" | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')"
+printf '%s' "$token" | docker login -u oauth2accesstoken --password-stdin \
+    asia-southeast1-docker.pkg.dev >/dev/null
+download() {
+    local object="$1" destination="$2"
+    curl -fsS -H "Authorization: Bearer $token" \
+        "https://storage.googleapis.com/$bucket/$object" -o "$destination"
+}
+download "$model_path" artifacts/model.joblib.next
+download "$model_path.sha256" artifacts/model.joblib.sha256.next
+expected="$(tr -d '\r\n' < artifacts/model.joblib.sha256.next)"
+actual="$(sha256sum artifacts/model.joblib.next | cut -d ' ' -f1)"
+[[ "$expected" == "$actual" ]] || { echo 'Model checksum mismatch' >&2; exit 1; }
+mv artifacts/model.joblib.next artifacts/model.joblib
+mv artifacts/model.joblib.sha256.next artifacts/model.joblib.sha256
+cat > .release.env <<EOF
+APP_IMAGE=$app_image
+DASHBOARD_IMAGE=$dashboard_image
+PUBLIC_HOSTNAME=$hostname
+EOF
+chmod 600 .release.env
+compose=(docker compose --env-file .env --env-file .release.env \
+    -f compose.yaml -f deploy/compose.gcp.yaml)
+"${compose[@]}" pull postgres rabbitmq setup ingestion-api scoring-worker case-service dashboard caddy
+"${compose[@]}" up -d --no-build --wait \
+    postgres rabbitmq setup ingestion-api scoring-worker case-service dashboard caddy
+"${compose[@]}" exec -T ingestion-api python scripts/smoke.py
+curl -fsS "https://$hostname/healthz" >/dev/null
+trap - ERR
+printf '%s\n' "$release_id" > .release-id
+echo "Release $release_id is healthy at https://$hostname"

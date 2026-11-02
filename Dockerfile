@@ -15,6 +15,6 @@ COPY scripts scripts
 COPY simulator simulator
 COPY knowledge knowledge
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev && useradd --uid 10001 --create-home fraud
-ENV PATH="/app/.venv/bin:$PATH" PYTHONPATH="/app/backend:/app/ml"
+ENV PATH="/app/.venv/bin:$PATH" PYTHONPATH="/app:/app/backend:/app/ml"
 USER fraud
 CMD ["python", "-m", "app.run"]
