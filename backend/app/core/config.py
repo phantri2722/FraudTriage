@@ -18,9 +18,9 @@ class Settings(BaseSettings):
     internal_api_key: SecretStr = SecretStr("")
     session_hours: int = 8
     session_cookie_secure: bool = False
-    gemini_api_key: SecretStr = SecretStr("")
-    llm_model: str = "gemini-3.5-flash-lite"
-    embedding_model: str = "gemini-embedding-001"
+    openai_api_key: SecretStr = SecretStr("")
+    llm_model: str = "gpt-4o-mini"
+    embedding_model: str = "text-embedding-3-small"
     embedding_dimensions: int = 768
     playbook_version: str = "demo-v1"
     max_backlog: int = 10000

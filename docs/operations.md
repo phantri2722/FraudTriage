@@ -33,7 +33,7 @@ Bỏ download/trainer khi đã có dataset/artifact/checksum. Simulator nhận 2
 polling terminal. ID/payload cũ lấy record cũ; dùng id-prefix mới cho lượt đo mới.
 Latency client gồm HTTP/polling; không dùng latency trả 202 thay scoring latency.
 
-Gemini lỗi không cản API/scoring; chỉ copilot đợi indexer. Dashboard đăng nhập
+OpenAI lỗi không cản API/scoring; chỉ copilot đợi indexer. Dashboard đăng nhập
 analyst/lead, mật khẩu từ .env. Đổi mật khẩu rồi chạy docker compose run --rm setup;
 phiên cũ của user bị thu hồi. Cookie HttpOnly có CSRF/origin check.
 SESSION_COOKIE_SECURE=true khi dùng HTTPS. API keys phục vụ automation.
@@ -46,7 +46,7 @@ Prometheus ở localhost:9090, scrape ingestion-api:8000/metrics và case-servic
 
 ## Recovery và backup
 
-Outbox/Inbox bảo đảm commit trước ACK, retry hữu hạn. Kiểm tra scoring.dead, cases.dead, ingestion.dead hoặc copilot.dead và event ID trước replay. Scoring lỗi cuối tạo unscored; Gemini lỗi
+Outbox/Inbox bảo đảm commit trước ACK, retry hữu hạn. Kiểm tra scoring.dead, cases.dead, ingestion.dead hoặc copilot.dead và event ID trước replay. Scoring lỗi cuối tạo unscored; OpenAI lỗi
 cuối tạo brief failed. Replay không được âm thầm ghi đè kết quả terminal.
 
 ```powershell

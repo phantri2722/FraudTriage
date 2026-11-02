@@ -17,12 +17,14 @@ uv run python deploy/configure.py
 docker compose build
 docker compose run --rm download
 docker compose run --rm trainer
-docker compose up -d --wait
+docker compose up -d --wait postgres rabbitmq setup ingestion-api scoring-worker case-service dashboard
 docker compose run --rm simulator
 ```
 
 Bỏ download/trainer nếu đã có dataset và artifact/checksum tương thích.
-Configure giữ nguyên Gemini key/credentials đã có trong .env, sinh giá trị còn thiếu.
+Configure giữ nguyên OpenAI key/credentials đã có trong .env, sinh giá trị còn thiếu.
+Để bật Copilot ở máy cá nhân, tự thêm `OPENAI_API_KEY` vào `.env` rồi chạy
+`docker compose up -d --wait indexer copilot-worker`. Không đưa khóa vào Git hoặc chat.
 
 | Thành phần | Địa chỉ |
 | --- | --- |
@@ -39,7 +41,7 @@ Bốn service nghiệp vụ dùng chung image, mỗi service một container:
 - ingestion-api: API nhận giao dịch, consumer chiếu kết quả scoring, publisher.
 - scoring-worker: ML scoring consumer và publisher.
 - case-service: API case/auth, consumer scoring/brief và publisher.
-- copilot-worker: retrieval/Gemini consumer và publisher.
+- copilot-worker: retrieval/OpenAI consumer và publisher.
 
 app.run giám sát process trong từng container; app.main tạo API theo SERVICE;
 app.worker chọn consumer/publisher. Không có API HTTP riêng cho scoring/copilot.
@@ -61,7 +63,7 @@ Cases có claim/note/request_info/escalate/close; action cần expected_version 
 lý do. Close cần outcome, case escalated chỉ Lead đóng. Brief không sửa score,
 không đóng case và không tự xác nhận gian lận. Mọi quyết định có audit.
 
-## Auth, ML, Gemini
+## Auth, ML, OpenAI
 
 Dashboard đăng nhập analyst/lead, mật khẩu lấy từ .env (mặc định Analyst@123/Lead@123).
 Mật khẩu lưu salted PBKDF2; cookie HttpOnly tám giờ có CSRF/origin check. Đổi mật khẩu
@@ -70,7 +72,7 @@ API keys dành cho automation.
 
 ML dùng amount/category/giờ giao dịch; model/ngưỡng chọn trên validation, artifact
 có checksum. Xem [đánh giá ML](docs/ml-evaluation.md).
-Gemini mặc định gemini-3.5-flash-lite, embedding gemini-embedding-001 768 chiều;
+OpenAI dùng `gpt-4o-mini` để soạn Brief và `text-embedding-3-small` 768 chiều để tìm playbook;
 playbook ở knowledge/playbook/. Brief giữ snapshot/prompt/citations/versions.
 Provider lỗi chỉ ảnh hưởng brief, không cản scoring/analyst.
 

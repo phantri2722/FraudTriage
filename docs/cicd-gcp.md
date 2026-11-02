@@ -27,8 +27,13 @@ hiện hành cho pipeline này. Hiện chưa đăng ký artifact vào Vertex AI 
 ## Quy tắc vận hành
 
 Runtime `.env` được tạo một lần trên VM với mật khẩu ngẫu nhiên, không in ra CI và không
-commit. Đọc mật khẩu ban đầu chỉ qua phiên SSH quản trị vào VM. Không bật Copilot khi chưa
-có Gemini API key. Dashboard dùng HTTPS với hostname tạm
+commit. Đọc mật khẩu ban đầu chỉ qua phiên SSH quản trị vào VM. Copilot dùng OpenAI
+`gpt-4o-mini` và `text-embedding-3-small`, chỉ bật khi secret
+`fraudtriage-openai-api-key` đã có phiên bản trong Secret Manager. Không in khóa vào log,
+chat hoặc repository. VM chỉ được đọc secret này, lưu tạm trong `.provider.env` quyền
+đọc của root. Mỗi release nạp phiên bản secret mới nhất, chạy indexer và kiểm tra một
+Case Brief thật sau smoke test. Để đổi khóa, thêm phiên bản secret rồi chạy lại
+`release.yml` trên `main`. Dashboard dùng HTTPS với hostname tạm
 `fraudtriage.34.124.164.201.sslip.io`. Khi có tên miền riêng, đổi `PUBLIC_HOSTNAME` và DNS.
 
 Nếu deploy lỗi, script VM khôi phục image và model trước đó khi chúng tồn tại. Migration

@@ -1,4 +1,4 @@
-"""Versioned Markdown ingestion, Gemini embeddings, pgvector + lexical RRF retrieval."""
+"""Versioned Markdown ingestion, OpenAI embeddings, pgvector + lexical RRF retrieval."""
 
 import hashlib
 import json
@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.copilot.gemini import embed
+from app.copilot.openai_provider import embed
 from app.core.config import settings
 
 CHUNK_VERSION = "headings-char1200-overlap150-v1"
@@ -96,7 +96,7 @@ def retrieve(
         raise RuntimeError("Knowledge index is not ready; run indexer")
     if build["metadata"]["embedding_model"] != config.embedding_model:
         raise RuntimeError("Embedding model differs from active index; reindex first")
-    vector = embed([query], task="RETRIEVAL_QUERY")[0]
+    vector = embed([query])[0]
     terms = list(dict.fromkeys(re.findall(r"[^\W\d_]{2,}", query.lower())))
     params = {"index": build["index_id"], "vector": vector_literal(vector),
               "query": " OR ".join(terms)}

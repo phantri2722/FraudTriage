@@ -59,7 +59,7 @@ test("analyst session survives reload, reads a transaction and performs audited 
       { timeout: 30000 },
     )
     .toBe(200);
-  // Authentication/review must work even while Gemini is slow or unavailable.
+  // Authentication/review must work even while OpenAI is slow or unavailable.
   await page.goto("/");
   await page.getByLabel("Tên đăng nhập").fill("analyst");
   await page.getByLabel("Mật khẩu", { exact: true }).fill(env.ANALYST_PASSWORD);
