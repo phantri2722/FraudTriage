@@ -17,9 +17,16 @@ model_path="runs/$release_id/model.joblib"
 mkdir -p artifacts
 backup="artifacts/rollback-$(date +%Y%m%d%H%M%S)"
 mkdir -p "$backup"
+chmod 700 "$backup"
 for file in .release.env artifacts/model.joblib artifacts/model.joblib.sha256; do
     if [[ -f "$file" ]]; then cp "$file" "$backup/$(basename "$file")"; fi
 done
+if [[ -f .release.env ]]; then
+    docker compose --env-file .env --env-file .release.env \
+        -f compose.yaml -f deploy/compose.gcp.yaml \
+        exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -U admin -d fraudtriage -Fc' \
+        > "$backup/fraudtriage.dump"
+fi
 rollback() {
     echo 'Release failed; restoring previous image and model files' >&2
     for file in .release.env artifacts/model.joblib artifacts/model.joblib.sha256; do
