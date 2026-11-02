@@ -28,6 +28,7 @@ jobs:
           APP_IMAGE: asia-southeast1-docker.pkg.dev/example/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
           DASHBOARD_IMAGE: asia-southeast1-docker.pkg.dev/example/dashboard@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
           PUBLIC_HOSTNAME: fraudtriage.example.com
+          PROXY_SHARED_SECRET: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
         run: docker compose -f compose.yaml -f deploy/compose.gcp.yaml config --quiet
       - run: docker build -t fraudtriage-app:ci .
   frontend:

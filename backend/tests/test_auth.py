@@ -1,11 +1,14 @@
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
+from app.auth.dependencies import check_origin
 from app.auth.models import Session, User
 from app.auth.service import COOKIE, digest_token, hash_password, seed_users, verify_password
 from app.core.config import Settings
 from app.core.db import Base, now
 from app.main import create_app
+from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
@@ -32,6 +35,7 @@ def test_salted_password_hashes_are_not_plaintext():
 
 def test_login_persists_cookie_and_enforces_csrf_and_logout(authenticated_app):
     client, factory = authenticated_app
+    assert COOKIE == "__session"
     response = client.post("/auth/login", json={"username": "analyst", "password": "Analyst@123", "role": "lead"})
     assert response.status_code == 200
     identity = response.json()
@@ -81,6 +85,20 @@ def test_cross_origin_login_and_authenticated_write_rejected(authenticated_app):
     user = client.post("/auth/login", json=login).json()
     assert client.post("/auth/logout", headers={"Origin": "https://other.example",
         "X-CSRF-Token": user["csrf_token"]}).status_code == 403
+
+
+def test_configured_https_origin_works_behind_http_proxy():
+    app = SimpleNamespace(state=SimpleNamespace(config=Settings(public_origin="https://fraudtriage.example")))
+
+    def request(origin):
+        return Request({"type": "http", "method": "POST", "path": "/auth/login",
+            "scheme": "http", "server": ("internal-proxy", 80), "app": app,
+            "headers": [(b"host", b"internal-proxy"), (b"origin", origin.encode())]})
+
+    check_origin(request("https://fraudtriage.example"))
+    with pytest.raises(HTTPException) as error:
+        check_origin(request("https://other.example"))
+    assert error.value.status_code == 403
 
 
 def test_password_change_revokes_sessions(authenticated_app):

@@ -54,6 +54,10 @@ on_exit() {
 trap on_exit EXIT
 metadata='http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token'
 token="$(curl -fsS -H 'Metadata-Flavor: Google' "$metadata" | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')"
+proxy_secret="$(curl -fsS -H "Authorization: Bearer $token" \
+    'https://secretmanager.googleapis.com/v1/projects/fraudtriage/secrets/fraudtriage-hosting-proxy-token/versions/latest:access' \
+    | python3 -c 'import base64,json,sys; print(base64.b64decode(json.load(sys.stdin)["payload"]["data"]).decode())')"
+[[ "$proxy_secret" =~ ^[0-9a-f]{64}$ ]] || { echo 'Invalid Hosting proxy token' >&2; exit 1; }
 printf '%s' "$token" | docker login -u oauth2accesstoken --password-stdin \
     asia-southeast1-docker.pkg.dev >/dev/null
 python3 deploy/sync_openai_key.py
@@ -73,6 +77,7 @@ cat > .release.env <<EOF
 APP_IMAGE=$app_image
 DASHBOARD_IMAGE=$dashboard_image
 PUBLIC_HOSTNAME=$hostname
+PROXY_SHARED_SECRET=$proxy_secret
 EOF
 chmod 600 .release.env
 compose=(docker compose --env-file .env --env-file .provider.env --env-file .release.env \
@@ -96,7 +101,8 @@ if grep -Eq '^OPENAI_API_KEY=.+$' .provider.env; then
 fi
 https_ready=false
 for attempt in {1..12}; do
-    if curl -fsS --connect-timeout 5 --max-time 10 "https://$hostname/healthz" >/dev/null 2>&1; then
+    if [[ "$(curl -fsS -H "X-FraudTriage-Proxy: $proxy_secret" \
+        --connect-timeout 5 --max-time 10 "https://$hostname/healthz" 2>/dev/null)" == ok ]]; then
         https_ready=true
         break
     fi
@@ -105,4 +111,4 @@ for attempt in {1..12}; do
 done
 [[ "$https_ready" == true ]] || { echo 'HTTPS health check failed' >&2; exit 1; }
 printf '%s\n' "$release_id" > .release-id
-echo "Release $release_id is healthy at https://$hostname"
+echo "Release $release_id is healthy behind Firebase Hosting"
