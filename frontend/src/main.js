@@ -16,6 +16,8 @@ const state = {
   busy: false,
   refreshing: false,
   transaction: null,
+  screen: "queue",
+  simulation: { running: false, results: [], error: "", config: null },
 };
 const statuses = {
   open: "Mới tiếp nhận",
@@ -117,13 +119,21 @@ function login() {
   };
 }
 
-function shell() {
-  root.innerHTML = `<header><a class="wordmark" href="/">FT<span>↗</span> <strong>FraudTriage</strong></a>
-    <nav><span class="nav-active">Hàng đợi điều tra</span><span class="workspace">Môi trường mô phỏng</span></nav>
+function chrome() {
+  return `<header><a class="wordmark" href="/">FT<span>↗</span> <strong>FraudTriage</strong></a>
+    <nav><button type="button" class="nav-item ${state.screen === "queue" ? "nav-active" : ""}" data-screen="queue" ${state.screen === "queue" ? 'aria-current="page"' : ""}>Hàng đợi điều tra</button>
+      <button type="button" class="nav-item ${state.screen === "simulator" ? "nav-active" : ""}" data-screen="simulator" ${state.screen === "simulator" ? 'aria-current="page"' : ""}>Môi trường mô phỏng</button></nav>
     <div class="user"><span class="avatar">${state.user.role === "lead" ? "RL" : "AN"}</span>
       <div>${state.user.role === "lead" ? "Risk Lead" : "Analyst"}<small>${esc(state.user.name)}</small></div>
-      <button id="logout" class="quiet">Thoát</button></div></header>
-    <main class="workspace-main"><div class="page-title"><div><div class="eyebrow">REVIEW & INVESTIGATE</div>
+      <button id="logout" class="quiet">Thoát</button></div></header>`;
+}
+
+function shell() {
+  if (state.screen === "simulator") {
+    simulator();
+    return;
+  }
+  root.innerHTML = `${chrome()}<main class="workspace-main"><div class="page-title"><div><div class="eyebrow">REVIEW & INVESTIGATE</div>
       <h1>Hàng đợi điều tra<span class="title-dot">.</span></h1>
       <p>Ưu tiên đúng hồ sơ. Đối chiếu dữ kiện. Ghi nhận từng quyết định.</p></div>
       <button id="refresh" class="secondary">↻ Tải lại</button></div>
@@ -166,6 +176,103 @@ function shell() {
       <div id="transaction-result">${state.transaction ? `<pre>${esc(JSON.stringify(state.transaction, null, 2))}</pre>` : ""}</div></section>
     <footer>FraudTriage · Quyết định thuộc về chuyên viên.<span>Risk score là tín hiệu để xem xét, chưa xác nhận gian lận.</span></footer></main>`;
   bind();
+}
+
+function simulator() {
+  const sim = state.simulation;
+  const config = sim.config || {
+    count: 5,
+    rate: 2,
+    amt: 950,
+    category: "shopping_net",
+    time: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 16),
+  };
+  root.innerHTML = `${chrome()}<main class="workspace-main simulator-main">
+    <div class="page-title"><div><div class="eyebrow">SIMULATION WORKSPACE</div>
+      <h1>Môi trường mô phỏng<span class="title-dot">.</span></h1>
+      <p>Gửi giao dịch giả lập vào pipeline tiếp nhận và scoring đang chạy.</p></div></div>
+    <div class="simulator-grid"><section class="panel simulator-panel"><h2>Cấu hình lượt gửi</h2>
+      <p class="simulator-note">Tối đa 20 giao dịch mỗi lượt. Tốc độ thực tế có thể thấp hơn khi mạng hoặc API chậm.</p>
+      ${state.user.role === "lead" ? `<form id="simulation-form" class="simulation-form">
+        <label>Số giao dịch<input name="count" type="number" min="1" max="20" step="1" value="${esc(config.count)}" required ${sim.running ? "disabled" : ""}></label>
+        <label>Tốc độ mục tiêu (giao dịch/giây)<input name="rate" type="number" min="0.2" max="5" step="0.1" value="${esc(config.rate)}" required ${sim.running ? "disabled" : ""}></label>
+        <label>Số tiền mẫu<input name="amt" type="number" min="0.01" max="1000000" step="0.01" value="${esc(config.amt)}" required ${sim.running ? "disabled" : ""}></label>
+        <label>Danh mục<select name="category" ${sim.running ? "disabled" : ""}>${["shopping_net", "grocery_pos", "gas_transport", "misc_net", "entertainment"].map((item) => `<option value="${item}" ${config.category === item ? "selected" : ""}>${item}</option>`).join("")}</select></label>
+        <label class="simulation-wide">Thời gian giao dịch mẫu<input name="time" type="datetime-local" value="${esc(config.time)}" required ${sim.running ? "disabled" : ""}></label>
+        <button type="submit" class="simulation-wide" ${sim.running ? "disabled" : ""}>${sim.running ? "Đang gửi…" : "Bắt đầu mô phỏng →"}</button>
+      </form>` : `<div class="brief-placeholder">Chỉ Risk Lead được gửi giao dịch giả lập. Analyst có thể xem và xử lý hồ sơ trong hàng đợi điều tra.</div>`}
+      <small class="simulator-note">Giao dịch dùng tọa độ mẫu, không chứa thông tin khách hàng thật. Giữ tab mở cho đến khi gửi xong.</small>
+    </section><section class="panel simulator-panel" aria-live="polite"><div class="panel-heading simulator-heading"><h2>Kết quả lượt gửi</h2><span>${sim.results.length}${sim.config ? ` / ${sim.config.count}` : ""}</span></div>
+      ${sim.error ? `<p role="alert" class="error">${esc(sim.error)}</p>` : ""}
+      ${sim.results.length ? `<div class="simulation-results">${sim.results.map((item, index) => `<article><div><strong>${index + 1}. ${esc(item.id)}</strong><span>${esc(item.status)}</span></div>${item.risk ? `<small>Ưu tiên: ${esc(priorities[item.risk] || item.risk)}</small>` : ""}<button type="button" class="quiet simulation-check" data-id="${esc(item.id)}">Xem trạng thái ↗</button></article>`).join("")}</div>` : `<div class="empty"><span>◎</span><h3>Chưa có lượt mô phỏng</h3><p>Chọn cấu hình rồi bắt đầu gửi giao dịch.</p></div>`}
+      <p class="simulator-note">Giao dịch được xử lý bất đồng bộ. Hồ sơ cần review sẽ xuất hiện trong hàng đợi điều tra.</p>
+    </section></div></main>`;
+  bindChrome();
+  document.querySelector("#simulation-form")?.addEventListener("submit", runSimulation);
+  document.querySelectorAll(".simulation-check").forEach((button) => {
+    button.onclick = async () => {
+      try {
+        const result = await api(`/transactions/${encodeURIComponent(button.dataset.id)}`);
+        const item = sim.results.find((entry) => entry.id === button.dataset.id);
+        item.status = result.processing;
+        item.risk = result.risk;
+        sim.error = "";
+      } catch (error) {
+        sim.error = error.message;
+      }
+      if (state.user && state.screen === "simulator") simulator();
+      else if (!state.user) login();
+    };
+  });
+}
+
+async function runSimulation(event) {
+  event.preventDefault();
+  const fields = new FormData(event.target);
+  const config = {
+    count: Number(fields.get("count")),
+    rate: Number(fields.get("rate")),
+    amt: Number(fields.get("amt")),
+    category: fields.get("category"),
+    time: fields.get("time"),
+  };
+  const sim = state.simulation;
+  sim.config = config;
+  sim.results = [];
+  sim.error = "";
+  sim.running = true;
+  simulator();
+  const started = performance.now();
+  for (let index = 0; index < config.count; index++) {
+    const delay = started + (index * 1000) / config.rate - performance.now();
+    if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+    const id = `web-${crypto.randomUUID()}`;
+    try {
+      await api("/transactions", {
+        method: "POST",
+        body: JSON.stringify({
+          transaction_id: id,
+          trans_date_trans_time: config.time,
+          amt: config.amt,
+          category: config.category,
+          lat: 10,
+          long: 106,
+          merch_lat: 11,
+          merch_long: 107,
+        }),
+      });
+      sim.results.push({ id, status: "Đã tiếp nhận" });
+    } catch (error) {
+      sim.error = `Dừng sau ${sim.results.length} giao dịch: ${error.message}`;
+      break;
+    }
+    if (state.screen === "simulator") simulator();
+  }
+  sim.running = false;
+  if (state.user && state.screen === "simulator") simulator();
+  else if (!state.user) login();
 }
 
 function details() {
@@ -231,7 +338,7 @@ function details() {
           <small>Model: ${esc(b.model)} · Prompt: ${esc(b.prompt_version)}<br>Index: ${esc(b.index_id)}</small></details>`
           : `<div class="brief-placeholder">${
               c.brief_status === "failed"
-                ? `Không tạo được brief (${esc(b?.error)}). Bạn vẫn có thể điều tra và ghi nhận quyết định.`
+                ? `Brief chưa qua kiểm tra dữ kiện hoặc dịch vụ AI gặp lỗi. Bạn vẫn có thể điều tra và ghi nhận quyết định.`
                 : "Copilot đang xử lý. Bạn có thể tiếp tục review dữ liệu trong lúc chờ."
             }</div>`
       }</section>
@@ -253,7 +360,7 @@ function details() {
       .join("")}</section>`;
 }
 
-function bind() {
+function bindChrome() {
   document.querySelector("#logout").onclick = async () => {
     try {
       await api("/auth/logout", { method: "POST" });
@@ -262,6 +369,8 @@ function bind() {
       state.selected = null;
       state.transaction = null;
       state.items = [];
+      state.screen = "queue";
+      state.simulation = { running: false, results: [], error: "", config: null };
       state.error = "";
       state.message = "";
       login();
@@ -271,6 +380,18 @@ function bind() {
       else login();
     }
   };
+  document.querySelectorAll(".nav-item").forEach((button) => {
+    button.onclick = () => {
+      if (state.screen === button.dataset.screen) return;
+      state.screen = button.dataset.screen;
+      if (state.screen === "queue") refresh(false);
+      else simulator();
+    };
+  });
+}
+
+function bind() {
+  bindChrome();
   document.querySelector("#refresh").onclick = () => refresh();
   document.querySelector("#filters").onchange = (event) => {
     state[event.target.name] = event.target.value;
@@ -392,6 +513,7 @@ async function start() {
       !state.user ||
       state.selected ||
       state.busy ||
+      state.screen !== "queue" ||
       document.hidden ||
       state.error
     )

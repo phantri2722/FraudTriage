@@ -17,6 +17,35 @@ test("login fits common desktop and phone viewports", async ({ page }) => {
   }
 });
 
+test("risk lead opens simulator and sends configured demo transactions", async ({ page }) => {
+  const submitted = [];
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/api/auth/me") {
+      return route.fulfill({ json: { name: "lead", role: "lead", csrf_token: "test" } });
+    }
+    if (url.pathname === "/api/cases") {
+      return route.fulfill({ json: { items: [], total: 0 } });
+    }
+    if (url.pathname === "/api/transactions" && route.request().method() === "POST") {
+      submitted.push(route.request().postDataJSON());
+      return route.fulfill({ status: 202, json: { id: submitted.at(-1).transaction_id } });
+    }
+    return route.fulfill({ status: 404, json: { detail: "Not found" } });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Môi trường mô phỏng" }).click();
+  await page.getByLabel("Số giao dịch").fill("2");
+  await page.getByLabel("Tốc độ mục tiêu (giao dịch/giây)").fill("5");
+  await page.getByRole("button", { name: /Bắt đầu mô phỏng/ }).click();
+  await expect(page.locator(".simulation-results article")).toHaveCount(2);
+  expect(submitted).toHaveLength(2);
+  expect(submitted.every((item) => item.amt === 950 && item.category === "shopping_net")).toBe(true);
+  await page.getByRole("button", { name: "Hàng đợi điều tra" }).click();
+  await expect(page.getByRole("heading", { name: "Hàng đợi điều tra." })).toBeVisible();
+});
+
 let env = {};
 try {
   env = Object.fromEntries(

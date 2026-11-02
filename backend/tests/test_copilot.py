@@ -11,6 +11,8 @@ from app.core.events import Event
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
+from deploy.retry_failed_briefs import retry
+
 EVIDENCE = {"transaction": {"amt": 950, "category": "shopping_net",
                           "trans_date_trans_time": "2020-06-22T02:00:00"},
             "score": .9, "risk": "high", "limitations": ["No history or customer confirmation"]}
@@ -93,6 +95,51 @@ def test_completed_brief_is_atomic_and_idempotent(tmp_path, monkeypatch):
         assert session.get(Inbox, event.event_id) is not None
         assert json.loads(result["prompt"])["DOCUMENTS"] == DOCS
     assert len(calls) == 1
+
+
+def test_invalid_first_draft_is_regenerated(tmp_path, monkeypatch):
+    engine = create_engine(f"sqlite:///{tmp_path / 'retry-draft.db'}")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr(service, "retrieve", lambda s, q: ("index", DOCS))
+    calls = []
+
+    def provider(model, instructions, prompt, schema):
+        calls.append(instructions)
+        brief = valid_brief()
+        if len(calls) == 1:
+            brief.summary = "Đã xác nhận gian lận."
+        return brief.model_dump_json(), {}
+
+    monkeypatch.setattr(service, "generate", provider)
+    event = Event(event_type="brief.requested", transaction_id="tx", correlation_id="corr",
+                  payload={"evidence": EVIDENCE})
+    consume_once(factory, event, service.event_handler)
+    with factory() as session:
+        data = session.get(BriefJob, event.event_id).data
+        assert data["generation_attempts"] == 2
+        assert "Bản nháp trước" in data["system_instruction"]
+    assert len(calls) == 2
+
+
+def test_failed_brief_can_be_requeued_with_original_evidence(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'requeue.db'}")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(engine, expire_on_commit=False)
+    event = Event(event_type="brief.requested", transaction_id="tx", correlation_id="corr",
+                  payload={"evidence": EVIDENCE})
+    with factory.begin() as session:
+        session.add(Case(id="tx", data={"brief_status": "failed", "brief": {"error": "ValueError"}}))
+        session.add(Outbox(id=event.event_id, event=event.model_dump(mode="json")))
+    assert retry(factory, 10, dry_run=True) == 1
+    assert retry(factory, 10) == 1
+    with factory() as session:
+        case = session.get(Case, "tx")
+        requests = session.scalars(select(Outbox)).all()
+        assert case.data["brief_status"] == "pending" and case.data["brief"] is None
+        assert case.version == 2 and len(requests) == 2
+        assert requests[-1].event["payload"] == event.model_dump(mode="json")["payload"]
+    assert retry(factory, 10) == 0
 
 
 def test_provider_failure_does_not_commit_success(tmp_path, monkeypatch):
