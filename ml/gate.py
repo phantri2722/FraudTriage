@@ -6,16 +6,12 @@ import math
 from pathlib import Path
 
 
-def selected_metrics(report: dict) -> dict:
-    return report["models"][report["selected_model"]]["validation"]
-
-
 def compare(candidate: dict, baseline: dict, *, min_ap_gain: float,
             max_recall_loss: float, max_review_rate: float) -> dict:
-    if candidate["data_hash"] != baseline["data_hash"]:
+    if candidate["evaluation_dataset_sha256"] != baseline["evaluation_dataset_sha256"]:
         raise ValueError("Candidate and baseline must use the same evaluation dataset")
-    current = selected_metrics(candidate)
-    previous = selected_metrics(baseline)
+    current = candidate["metrics"]
+    previous = baseline["metrics"]
     values = {
         "candidate_ap": current["pr_auc_average_precision"],
         "baseline_ap": previous["pr_auc_average_precision"],
@@ -33,7 +29,7 @@ def compare(candidate: dict, baseline: dict, *, min_ap_gain: float,
         "review_capacity": values["candidate_review_rate"] <= max_review_rate,
     }
     return {"passed": all(checks.values()), "checks": checks, "metrics": values,
-            "data_hash": candidate["data_hash"]}
+            "evaluation_dataset_sha256": candidate["evaluation_dataset_sha256"]}
 
 
 def main() -> None:

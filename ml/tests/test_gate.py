@@ -4,10 +4,9 @@ from ml.gate import compare
 
 
 def report(ap, recall, review, data="frozen-v1"):
-    return {"data_hash": data, "selected_model": "model", "models": {"model": {
-        "validation": {"pr_auc_average_precision": ap, "recall_at_top1pct": recall,
-                       "routing": {"review_rate": review}}
-    }}}
+    return {"evaluation_dataset_sha256": data,
+            "metrics": {"pr_auc_average_precision": ap, "recall_at_top1pct": recall,
+                        "routing": {"review_rate": review}}}
 
 
 def test_promotion_requires_all_three_conditions():
