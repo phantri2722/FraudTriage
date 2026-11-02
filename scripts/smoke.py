@@ -1,5 +1,6 @@
 """Exercise real Docker services without printing credentials or ground truth."""
 
+import os
 import time
 from uuid import uuid4
 
@@ -9,8 +10,11 @@ from dotenv import dotenv_values
 
 def main():
     env = dotenv_values(".env")
-    with httpx.Client(base_url="http://localhost:8000", timeout=10,
-                      headers={"Authorization": f"Bearer {env['INGEST_API_KEY']}"}) as client:
+    key = os.getenv("INGEST_API_KEY") or env.get("INGEST_API_KEY")
+    if not key:
+        raise RuntimeError("INGEST_API_KEY is required for smoke testing")
+    with httpx.Client(base_url=os.getenv("SMOKE_BASE_URL", "http://localhost:8000"),
+                      timeout=10, headers={"Authorization": f"Bearer {key}"}) as client:
         payload = {"transaction_id": f"smoke-{uuid4().hex}",
                    "trans_date_trans_time": "2020-06-22T02:00:00", "amt": 950,
                    "category": "shopping_net", "lat": 10, "long": 106,

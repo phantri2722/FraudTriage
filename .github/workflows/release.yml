@@ -72,3 +72,35 @@ jobs:
             --set-env-vars="RELEASE_ID=$GITHUB_SHA" --quiet
           gcloud run jobs execute fraudtriage-ml \
             --project="$GCP_PROJECT_ID" --region="$GCP_REGION" --wait --quiet
+  deploy:
+    needs: ml
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-images-${{ github.sha }}
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_CI_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Deploy immutable images and model to VM
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          tar -czf release.tar.gz compose.yaml deploy/Caddyfile deploy/compose.gcp.yaml \
+            deploy/init_vm_env.py deploy/vm-deploy.sh
+          gcloud compute scp release.tar.gz fraudtriage-demo:/tmp/release.tar.gz \
+            --project="$GCP_PROJECT_ID" --zone=asia-southeast1-a \
+            --tunnel-through-iap --quiet
+          app_image="$(cat app-image.txt)"
+          dashboard_image="$(cat dashboard-image.txt)"
+          printf -v remote 'sudo mkdir -p /opt/fraudtriage && sudo tar -xzf /tmp/release.tar.gz -C /opt/fraudtriage && sudo bash /opt/fraudtriage/deploy/vm-deploy.sh %q %q %q' \
+            "$GITHUB_SHA" "$app_image" "$dashboard_image"
+          gcloud compute ssh fraudtriage-demo \
+            --project="$GCP_PROJECT_ID" --zone=asia-southeast1-a \
+            --tunnel-through-iap --quiet --command="$remote"
