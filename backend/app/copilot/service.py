@@ -128,17 +128,28 @@ def event_handler(session: Session, event: Event) -> None:
              f"Danh mục {evidence['transaction'].get('category')}, mức {evidence.get('risk')}")
     index_id, documents = retrieve(session, query)
     prompt = json.dumps({"EVIDENCE": evidence, "DOCUMENTS": documents}, ensure_ascii=False)
-    raw, usage = generate(config.llm_model, SYSTEM, prompt, schema_for(evidence, documents))
-    brief = Brief.model_validate_json(raw)
-    validate_brief(brief, evidence, documents)
+    schema = schema_for(evidence, documents)
+    for attempt in range(1, 4):
+        instruction = SYSTEM if attempt == 1 else (
+            SYSTEM + "\nBản nháp trước không qua kiểm tra dữ kiện. Hãy soạn lại, "
+            "chỉ dùng các evidence_paths và chunk_ids được cung cấp."
+        )
+        raw, usage = generate(config.llm_model, instruction, prompt, schema)
+        try:
+            brief = Brief.model_validate_json(raw)
+            validate_brief(brief, evidence, documents)
+            break
+        except ValueError:
+            if attempt == 3:
+                raise
     data = {**brief.model_dump(), "job_id": event.event_id,
             "citations": documents, "index_id": index_id,
             "playbook_version": config.playbook_version, "embedding_model": config.embedding_model,
             "model": config.llm_model, "prompt_version": PROMPT_VERSION,
             "evidence_snapshot": evidence,
             "evidence_hash": hashlib.sha256(json.dumps(evidence, sort_keys=True).encode()).hexdigest(),
-            "prompt": prompt, "system_instruction": SYSTEM,
-            "usage": usage,
+            "prompt": prompt, "system_instruction": instruction,
+            "usage": usage, "generation_attempts": attempt,
             "generation_latency_ms": (time.monotonic() - started) * 1000,
             "brief_latency_ms": (now() - event.occurred_at).total_seconds() * 1000}
     session.add(BriefJob(id=event.event_id, data=data))
