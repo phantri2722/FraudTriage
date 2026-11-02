@@ -13,7 +13,8 @@ from sqlalchemy.orm import sessionmaker
 from app.auth.models import LoginAttempt, Session, User
 from app.core.db import now
 
-COOKIE = "fraud_session"
+# Firebase Hosting forwards only this cookie name to Cloud Run rewrites.
+COOKIE = "__session"
 ITERATIONS = 600_000
 DUMMY_HASH = f"pbkdf2_sha256${ITERATIONS}${'0' * 32}${'0' * 64}"
 

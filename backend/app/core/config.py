@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     internal_api_key: SecretStr = SecretStr("")
     session_hours: int = 8
     session_cookie_secure: bool = False
+    public_origin: str | None = None
     openai_api_key: SecretStr = SecretStr("")
     llm_model: str = "gpt-4o-mini"
     embedding_model: str = "text-embedding-3-small"

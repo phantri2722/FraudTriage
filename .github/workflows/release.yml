@@ -89,6 +89,12 @@ jobs:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_CI_SERVICE_ACCOUNT }}
       - uses: google-github-actions/setup-gcloud@v3
+      - name: Build and deploy Firebase Hosting
+        run: |
+          set -euo pipefail
+          npm ci --prefix frontend
+          npm run build --prefix frontend
+          python deploy/deploy_firebase_hosting.py
       - name: Deploy immutable images and model to VM
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}

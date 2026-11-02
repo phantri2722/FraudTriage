@@ -15,7 +15,8 @@ class Principal:
 
 def check_origin(request: Request) -> None:
     origin = request.headers.get("origin")
-    if origin and origin != f"{request.url.scheme}://{request.headers.get('host')}":
+    expected = request.app.state.config.public_origin or f"{request.url.scheme}://{request.headers.get('host')}"
+    if origin and origin != expected:
         raise HTTPException(403, "Cross-origin request rejected")
 
 

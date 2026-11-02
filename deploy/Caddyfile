@@ -1,4 +1,12 @@
 {$PUBLIC_HOSTNAME} {
-    encode zstd gzip
-    reverse_proxy dashboard:80
+    @hosting_proxy header X-FraudTriage-Proxy {$PROXY_SHARED_SECRET}
+    handle @hosting_proxy {
+        encode zstd gzip
+        reverse_proxy dashboard:80 {
+            header_up -X-FraudTriage-Proxy
+        }
+    }
+    handle {
+        respond "FraudTriage is now available at https://fraudtriage.web.app" 410
+    }
 }

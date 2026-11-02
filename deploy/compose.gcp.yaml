@@ -3,12 +3,15 @@
 services:
   ingestion-api:
     image: ${APP_IMAGE:?Set an immutable app image digest}
+    environment:
+      PUBLIC_ORIGIN: https://fraudtriage.34.124.164.201.sslip.io
   scoring-worker:
     image: ${APP_IMAGE:?Set an immutable app image digest}
   case-service:
     image: ${APP_IMAGE:?Set an immutable app image digest}
     environment:
       SESSION_COOKIE_SECURE: "true"
+      PUBLIC_ORIGIN: https://fraudtriage.34.124.164.201.sslip.io
   copilot-worker:
     image: ${APP_IMAGE:?Set an immutable app image digest}
   setup:
@@ -31,6 +34,7 @@ services:
       - "443:443"
     environment:
       PUBLIC_HOSTNAME: ${PUBLIC_HOSTNAME:?Set a hostname with public DNS}
+      PROXY_SHARED_SECRET: ${PROXY_SHARED_SECRET:?Set the Hosting proxy token}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
