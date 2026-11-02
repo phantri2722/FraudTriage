@@ -18,26 +18,33 @@ mkdir -p artifacts
 backup="artifacts/rollback-$(date +%Y%m%d%H%M%S)"
 mkdir -p "$backup"
 chmod 700 "$backup"
-for file in .release.env artifacts/model.joblib artifacts/model.joblib.sha256; do
+for file in .release.env .provider.env artifacts/model.joblib artifacts/model.joblib.sha256; do
     if [[ -f "$file" ]]; then cp "$file" "$backup/$(basename "$file")"; fi
 done
 if [[ -f .release.env ]]; then
-    docker compose --env-file .env --env-file .release.env \
+    docker compose --env-file .env --env-file .provider.env --env-file .release.env \
         -f compose.yaml -f deploy/compose.gcp.yaml \
         exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -U admin -d fraudtriage -Fc' \
         > "$backup/fraudtriage.dump"
 fi
 rollback() {
     echo 'Release failed; restoring previous image and model files' >&2
-    for file in .release.env artifacts/model.joblib artifacts/model.joblib.sha256; do
+    for file in .release.env .provider.env artifacts/model.joblib artifacts/model.joblib.sha256; do
         if [[ -f "$backup/$(basename "$file")" ]]; then
             cp "$backup/$(basename "$file")" "$file"
         fi
     done
     if [[ -f .release.env ]]; then
-        docker compose --env-file .env --env-file .release.env \
+        local services=(postgres rabbitmq setup ingestion-api scoring-worker case-service dashboard caddy)
+        if grep -Eq '^OPENAI_API_KEY=.+$' .provider.env; then
+            services+=(indexer copilot-worker)
+        else
+            docker compose --env-file .env --env-file .provider.env --env-file .release.env \
+                -f compose.yaml -f deploy/compose.gcp.yaml stop copilot-worker || true
+        fi
+        docker compose --env-file .env --env-file .provider.env --env-file .release.env \
             -f compose.yaml -f deploy/compose.gcp.yaml up -d --no-build \
-            postgres rabbitmq setup ingestion-api scoring-worker case-service dashboard caddy || true
+            "${services[@]}" || true
     fi
 }
 on_exit() {
@@ -49,6 +56,7 @@ metadata='http://metadata.google.internal/computeMetadata/v1/instance/service-ac
 token="$(curl -fsS -H 'Metadata-Flavor: Google' "$metadata" | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')"
 printf '%s' "$token" | docker login -u oauth2accesstoken --password-stdin \
     asia-southeast1-docker.pkg.dev >/dev/null
+python3 deploy/sync_openai_key.py
 download() {
     local object="$1" destination="$2"
     curl -fsS -H "Authorization: Bearer $token" \
@@ -67,12 +75,25 @@ DASHBOARD_IMAGE=$dashboard_image
 PUBLIC_HOSTNAME=$hostname
 EOF
 chmod 600 .release.env
-compose=(docker compose --env-file .env --env-file .release.env \
+compose=(docker compose --env-file .env --env-file .provider.env --env-file .release.env \
     -f compose.yaml -f deploy/compose.gcp.yaml)
-"${compose[@]}" pull postgres rabbitmq setup ingestion-api scoring-worker case-service dashboard caddy
-"${compose[@]}" up -d --no-build --wait \
-    postgres rabbitmq setup ingestion-api scoring-worker case-service dashboard caddy
-"${compose[@]}" exec -T ingestion-api python scripts/smoke.py
+services=(postgres rabbitmq setup ingestion-api scoring-worker case-service dashboard caddy)
+if grep -Eq '^OPENAI_API_KEY=.+$' .provider.env; then
+    services+=(indexer copilot-worker)
+else
+    "${compose[@]}" stop copilot-worker || true
+fi
+"${compose[@]}" pull "${services[@]}"
+"${compose[@]}" up -d --no-build --wait "${services[@]}"
+smoke_output="$("${compose[@]}" exec -T ingestion-api python scripts/smoke.py)"
+printf '%s\n' "$smoke_output"
+if grep -Eq '^OPENAI_API_KEY=.+$' .provider.env; then
+    smoke_id="$(printf '%s' "$smoke_output" | python3 -c 'import json,sys; print(json.load(sys.stdin)["transaction_id"])')"
+    "${compose[@]}" exec -T -e COPILOT_CASE_ID="$smoke_id" \
+        -e COPILOT_CASE_URL=http://case-service:8000 \
+        -e COPILOT_REPORT_PATH=/tmp/copilot_validation.json \
+        ingestion-api python scripts/check_briefs.py
+fi
 https_ready=false
 for attempt in {1..12}; do
     if curl -fsS --connect-timeout 5 --max-time 10 "https://$hostname/healthz" >/dev/null 2>&1; then

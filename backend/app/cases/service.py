@@ -42,7 +42,7 @@ def event_handler(session: Session, event: Event) -> None:
     session.add(Case(id=event.transaction_id, data=data))
     session.add(Audit(case_id=event.transaction_id, actor="system", action="created",
                       reason="Review required by scoring", version=1))
-    # Only known transaction-time inputs reach Gemini. No identifiers, location or labels.
+    # Only known transaction-time inputs reach OpenAI. No identifiers, location or labels.
     tx = result.get("transaction", {})
     evidence = {"transaction": {k: tx[k] for k in
                 ["amt", "category", "trans_date_trans_time"] if k in tx},

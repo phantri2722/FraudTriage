@@ -33,7 +33,7 @@ tài liệu quy trình để chứng minh một dữ kiện riêng của giao d�
 ## Thông tin chưa đủ và lỗi dịch vụ
 
 Khi thiếu căn cứ để kết luận, ghi rõ điều chưa biết và bước nào có thể giúp bổ
-sung. Nếu Gemini timeout, hết quota hoặc trả cấu trúc không hợp lệ, hệ thống có
+sung. Nếu OpenAI timeout, hết quota hoặc trả cấu trúc không hợp lệ, hệ thống có
 thể retry có giới hạn rồi ghi brief failed. Scoring và case review vẫn tiếp tục.
 Không thay một brief lỗi bằng văn bản giả giống kết quả thành công. Một hồ sơ
 không có brief vẫn phải truy vấn được dữ liệu gốc, score và audit để chuyên viên

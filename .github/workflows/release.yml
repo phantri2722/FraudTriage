@@ -101,7 +101,7 @@ jobs:
           current="$(gcloud storage cat "$bucket/champion.json" 2>/dev/null | jq -r '.release_id' || true)"
           test "$expected" = "$current"
           tar -czf release.tar.gz compose.yaml deploy/Caddyfile deploy/compose.gcp.yaml \
-            deploy/init_vm_env.py deploy/vm-deploy.sh
+            deploy/init_vm_env.py deploy/sync_openai_key.py deploy/vm-deploy.sh
           gcloud compute scp release.tar.gz fraudtriage-demo:/tmp/release.tar.gz \
             --project="$GCP_PROJECT_ID" --zone=asia-southeast1-a \
             --tunnel-through-iap --quiet

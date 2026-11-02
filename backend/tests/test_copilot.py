@@ -58,13 +58,14 @@ def test_completed_brief_is_atomic_and_idempotent(tmp_path, monkeypatch):
     monkeypatch.setattr(service, "retrieve", lambda s, q: ("index-version", DOCS))
     calls = []
 
-    def provider(model, method, body):
-        calls.append(body)
-        assert "transaction_id" not in body["contents"][0]["parts"][0]["text"]
-        return {"candidates": [{"finishReason": "STOP", "content": {"parts": [
-            {"text": valid_brief().model_dump_json()}]}}]}
+    def provider(model, instructions, prompt, schema):
+        calls.append(prompt)
+        assert model == "gpt-4o-mini"
+        assert "transaction_id" not in prompt
+        assert schema["required"] == ["summary", "observations", "checklist", "limitations"]
+        return valid_brief().model_dump_json(), {"input_tokens": 20, "output_tokens": 30}
 
-    monkeypatch.setattr(service, "call", provider)
+    monkeypatch.setattr(service, "generate", provider)
     event = Event(event_type="brief.requested", transaction_id="tx", correlation_id="corr",
                   payload={"evidence": EVIDENCE})
     consume_once(factory, event, service.event_handler)
@@ -90,7 +91,7 @@ def test_provider_failure_does_not_commit_success(tmp_path, monkeypatch):
     def broken(*args):
         raise TimeoutError("Injected provider failure")
 
-    monkeypatch.setattr(service, "call", broken)
+    monkeypatch.setattr(service, "generate", broken)
     event = Event(event_type="brief.requested", transaction_id="tx", correlation_id="corr",
                   payload={"evidence": EVIDENCE})
     with pytest.raises(TimeoutError):

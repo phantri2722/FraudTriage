@@ -1,6 +1,7 @@
-"""Check projected Gemini briefs from real services without logging prompts or credentials."""
+"""Check projected OpenAI briefs from real services without logging credentials."""
 
 import json
+import os
 import time
 from pathlib import Path
 
@@ -11,15 +12,31 @@ from dotenv import dotenv_values
 
 def main():
     env = dotenv_values(".env")
-    headers = {"Authorization": f"Bearer {env['ANALYST_API_KEY']}"}
+    key = os.getenv("ANALYST_API_KEY") or env.get("ANALYST_API_KEY")
+    if not key:
+        raise RuntimeError("ANALYST_API_KEY is required for brief validation")
+    headers = {"Authorization": f"Bearer {key}"}
     deadline = time.monotonic() + 90
-    with httpx.Client(base_url="http://localhost:8001", headers=headers, timeout=10) as client:
+    case_id = os.getenv("COPILOT_CASE_ID")
+    with httpx.Client(base_url=os.getenv("COPILOT_CASE_URL", "http://localhost:8001"),
+                      headers=headers, timeout=10) as client:
         while True:
-            response = client.get("/cases", params={"page_size": 100})
-            response.raise_for_status()
-            cases = response.json()["items"]
-            if not any(c["brief_status"] == "pending" for c in cases) or time.monotonic() >= deadline:
+            if case_id:
+                response = client.get(f"/cases/{case_id}")
+                if response.status_code == 404:
+                    cases = []
+                else:
+                    response.raise_for_status()
+                    cases = [response.json()]
+            else:
+                response = client.get("/cases", params={"page_size": 100})
+                response.raise_for_status()
+                cases = response.json()["items"]
+            if case_id and cases and cases[0]["brief_status"] in {"completed", "failed"}:
                 break
+            if not any(c["brief_status"] == "pending" for c in cases) or time.monotonic() >= deadline:
+                if not case_id or time.monotonic() >= deadline:
+                    break
             time.sleep(.5)
     complete = [c["brief"] for c in cases if c["brief_status"] == "completed"]
     failed = sum(c["brief_status"] == "failed" for c in cases)
@@ -30,14 +47,15 @@ def main():
         assert all(set(step["chunk_ids"]) <= ids for step in brief["checklist"])
         assert brief["limitations"] and brief["evidence_snapshot"]
         assert brief["prompt_version"] and brief["index_id"]
-        assert brief["model"] == env.get("LLM_MODEL", "gemini-3.5-flash-lite")
+        assert brief["model"] == env.get("LLM_MODEL", "gpt-4o-mini")
     report = {"sample_cases": len(cases), "completed": len(complete), "failed": failed,
               "pending": pending, "citation_integrity": "passed",
               "models": sorted({b["model"] for b in complete}),
               "generation_p95_ms": float(np.quantile([b["generation_latency_ms"] for b in complete], .95)),
               "limitation": "Small functional sample; citations checked structurally, not semantic support"}
-    Path("reports").mkdir(exist_ok=True)
-    Path("reports/copilot_validation.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    report_path = Path(os.getenv("COPILOT_REPORT_PATH", "reports/copilot_validation.json"))
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
     assert not failed and not pending, "Some briefs did not complete successfully"
 

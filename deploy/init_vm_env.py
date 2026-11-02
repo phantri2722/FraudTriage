@@ -5,6 +5,10 @@ from pathlib import Path
 
 
 def main() -> None:
+    provider = Path(".provider.env")
+    if not provider.exists():
+        provider.write_text("OPENAI_API_KEY=\n", encoding="utf-8")
+        provider.chmod(0o600)
     path = Path(".env")
     if path.exists():
         print("Existing .env preserved")
@@ -14,7 +18,7 @@ def main() -> None:
              "RABBITMQ_PASSWORD", "INGEST_API_KEY", "ANALYST_API_KEY",
              "LEAD_API_KEY", "INTERNAL_API_KEY", "ANALYST_PASSWORD", "LEAD_PASSWORD"]
     values = {name: secrets.token_urlsafe(36) for name in names}
-    values.update(GEMINI_API_KEY="", SESSION_COOKIE_SECURE="true",
+    values.update(SESSION_COOKIE_SECURE="true",
                   PLAYBOOK_VERSION="demo-v1", DASHBOARD_PORT="8088")
     with path.open("x", encoding="utf-8") as output:
         for name, value in values.items():

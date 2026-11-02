@@ -1,5 +1,6 @@
 """Exercise real Docker services without printing credentials or ground truth."""
 
+import json
 import os
 import time
 from uuid import uuid4
@@ -30,9 +31,9 @@ def main():
             response.raise_for_status()
             data = response.json()
             if data["processing"] == "scored":
-                print({"transaction_id": data["id"], "risk": data["risk"],
-                       "latency_ms": round(data["scoring_latency_ms"], 2),
-                       "checks": "accept, retry, conflict, label isolation, durable scoring"})
+                print(json.dumps({"transaction_id": data["id"], "risk": data["risk"],
+                                  "latency_ms": round(data["scoring_latency_ms"], 2),
+                                  "checks": "accept, retry, conflict, label isolation, durable scoring"}))
                 return
             time.sleep(0.1)
         raise AssertionError("Scoring did not complete within deadline")

@@ -151,6 +151,8 @@ activemq-data/
 
 # Environments
 .env
+.provider.env*
+.release.env
 .envrc
 .venv
 env/
