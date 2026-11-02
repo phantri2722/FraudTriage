@@ -80,10 +80,10 @@ async function api(path, options = {}) {
 }
 
 function login() {
-  root.innerHTML = `<main class="login"><div class="brandmark">FT<span>↗</span></div>
+  root.innerHTML = `<main class="login"><div class="login-hero"><div class="brandmark">FT<span>↗</span></div>
     <div class="eyebrow">FRAUDTRIAGE / INVESTIGATION WORKSPACE</div>
     <h1>Dữ kiện rõ ràng.<br>Điều tra có căn cứ.</h1>
-    <p class="intro">Theo dõi giao dịch cần xem xét, đọc checklist có nguồn và ghi nhận quyết định của chuyên viên.</p>
+    <p class="intro">Theo dõi giao dịch cần xem xét, đọc checklist có nguồn và ghi nhận quyết định của chuyên viên.</p></div>
     <form id="login-form" class="login-card"><label for="username">Tên đăng nhập</label>
       <input id="username" name="username" type="text" autocomplete="username" placeholder="analyst hoặc lead" required maxlength="64">
       <label for="password">Mật khẩu</label>
