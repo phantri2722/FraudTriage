@@ -36,7 +36,7 @@ cần được thiết kế tương thích ngược vì rollback code không đ�
 `champion.json` lỗi sau khi VM đã khỏe, workflow báo thất bại; chạy lại cùng commit để
 đối chiếu và hoàn tất manifest. Không chạy hai release production đồng thời.
 
-Giới hạn review dùng biến GitHub `ML_MAX_REVIEW_RATE`, hiện tạm đặt `0.05` theo chính sách
-ngưỡng trong mã. Nhóm cần chốt lại mức này trước khi coi là tiêu chí nghiệm thu. Dataset
+Giới hạn review dùng biến GitHub `ML_MAX_REVIEW_RATE=0.05`, đã được nhóm chốt theo mô hình
+hiện tại. Dataset
 `fraudTest.csv` hiện được dùng làm tập regression có nhãn; cần giữ tập nghiệm thu cuối
 riêng khi bổ sung dữ liệu mới.
