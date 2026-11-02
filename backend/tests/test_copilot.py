@@ -49,6 +49,19 @@ def test_playbook_chunks_are_deterministic_and_cover_all_documents():
     assert sum(len(x["text"]) for x in first) > 15000
 
 
+def test_brief_schema_limits_model_citations_to_retrieved_evidence():
+    schema = service.schema_for(EVIDENCE, DOCS)
+    observation = schema["properties"]["observations"]["items"]["properties"]
+    checklist = schema["properties"]["checklist"]["items"]["properties"]
+    assert observation["evidence_paths"]["items"]["enum"] == [
+        "limitations", "risk", "score", "transaction.amt", "transaction.category",
+        "transaction.trans_date_trans_time"]
+    assert checklist["chunk_ids"]["items"]["enum"] == ["chunk-a"]
+    assert schema["properties"]["summary"]["pattern"] == "^[^0-9]*$"
+    assert "enum" not in service.BRIEF_SCHEMA["properties"]["checklist"]["items"][
+        "properties"]["chunk_ids"]["items"]
+
+
 def test_completed_brief_is_atomic_and_idempotent(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'briefs.db'}")
     Base.metadata.create_all(engine)
@@ -63,6 +76,8 @@ def test_completed_brief_is_atomic_and_idempotent(tmp_path, monkeypatch):
         assert model == "gpt-4o-mini"
         assert "transaction_id" not in prompt
         assert schema["required"] == ["summary", "observations", "checklist", "limitations"]
+        assert schema["properties"]["checklist"]["items"]["properties"]["chunk_ids"][
+            "items"]["enum"] == ["chunk-a"]
         return valid_brief().model_dump_json(), {"input_tokens": 20, "output_tokens": 30}
 
     monkeypatch.setattr(service, "generate", provider)
