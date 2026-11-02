@@ -50,6 +50,7 @@ jobs:
       - run: docker compose build
       - run: docker compose run --rm download
       - run: docker compose run --rm trainer
+      - run: sudo chown -R "$USER:$USER" artifacts
       - run: docker compose up -d --wait postgres rabbitmq setup ingestion-api scoring-worker case-service dashboard
       - run: uv run python scripts/smoke.py
       - run: npm ci
