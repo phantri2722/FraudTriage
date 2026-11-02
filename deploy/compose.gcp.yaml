@@ -1,0 +1,44 @@
+# Use with: docker compose -f compose.yaml -f deploy/compose.gcp.yaml up -d --no-build
+# APP_IMAGE and DASHBOARD_IMAGE must be immutable Artifact Registry digest references.
+services:
+  ingestion-api:
+    image: ${APP_IMAGE:?Set an immutable app image digest}
+  scoring-worker:
+    image: ${APP_IMAGE:?Set an immutable app image digest}
+  case-service:
+    image: ${APP_IMAGE:?Set an immutable app image digest}
+    environment:
+      SESSION_COOKIE_SECURE: "true"
+  copilot-worker:
+    image: ${APP_IMAGE:?Set an immutable app image digest}
+  setup:
+    image: ${APP_IMAGE:?Set an immutable app image digest}
+  indexer:
+    image: ${APP_IMAGE:?Set an immutable app image digest}
+  trainer:
+    image: ${APP_IMAGE:?Set an immutable app image digest}
+  download:
+    image: ${APP_IMAGE:?Set an immutable app image digest}
+  simulator:
+    image: ${APP_IMAGE:?Set an immutable app image digest}
+  dashboard:
+    image: ${DASHBOARD_IMAGE:?Set an immutable dashboard image digest}
+  caddy:
+    image: caddy:2.10
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      PUBLIC_HOSTNAME: ${PUBLIC_HOSTNAME:?Set a hostname with public DNS}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      dashboard:
+        condition: service_started
+
+volumes:
+  caddy-data:
+  caddy-config:
