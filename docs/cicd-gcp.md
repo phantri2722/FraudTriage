@@ -35,6 +35,21 @@ Job tải dataset Sparkov vào bucket, train model, đánh giá candidate và ch
 ghi `gate.json`. Khi gate đạt, workflow kiểm tra champion chưa đổi từ lúc đánh giá,
 chép gói cấu hình sang VM qua IAP và gọi `vm-deploy.sh`.
 
+Trong GitHub → Actions → workflow release → **Summary**, job `ml` hiển thị bảng
+model cũ/mới (AP, Recall@Top1%, Precision/Recall/F1 tại ngưỡng review, tỷ lệ review,
+fraud bỏ sót, cảnh báo sai) và từng điều kiện gate. Bảng dùng báo cáo Cloud Run,
+không dùng số đo GPU local, và vẫn được tạo khi gate fail. Nếu train lỗi trước
+khi có báo cáo, Summary ghi rõ dữ liệu còn thiếu thay vì suy ra điểm số.
+Các file `candidate_evaluation.json`, `baseline_evaluation.json`, `gate.json` và
+`summary.md` được đính kèm trong artifact `ml-comparison-<commit_sha>` để tải xuống.
+Gate PASS chưa đồng nghĩa deploy thành công; kiểm tra riêng job `deploy`.
+
+Để hiện lại điểm của một release đã có mà không train/deploy lại, vào **Run workflow**,
+điền full Git SHA vào `report_release_id`. Lượt chạy chỉ đọc báo cáo trên GCS và
+hiển thị Summary/artifact; các job images/ML/deploy bị bỏ qua. Để trống input này
+thì workflow vẫn thực hiện full release như trước. Thay đổi riêng renderer bảng
+điểm hoặc test của renderer cũng không tự kích hoạt release production.
+
 Script VM tải model theo commit, so checksum, pull image theo digest, chạy migration/setup,
 khởi động stack và gửi giao dịch smoke. Sau khi VM khỏe, workflow ghi manifest vào
 `releases/<commit>.json` rồi cập nhật `champion.json`. `champion.json` là con trỏ baseline
