@@ -75,7 +75,12 @@ def metrics(labels, scores, medium, high):
     medium_count = int(((scores >= medium) & (scores < high)).sum())
     high_count = int((scores >= high).sum())
     review_count = medium_count + high_count
+    fraud_count = int(labels.sum())
+    false_positives = int(confusion[0, 1])
     return {
+        "rows": len(labels),
+        "fraud_count": fraud_count,
+        "fraud_prevalence": fraud_count / len(labels),
         "pr_auc_average_precision": float(average_precision_score(labels, scores)),
         "precision": float(precision),
         "recall": float(recall),
@@ -97,9 +102,11 @@ def metrics(labels, scores, medium, high):
             "review_rate": review_count / len(labels),
             "review_precision": float(precision),
             "review_recall": float(recall),
+            "precision_lift_over_prevalence": float(precision) / (fraud_count / len(labels)),
+            "false_positives_per_1000": false_positives * 1000 / len(labels),
             "frauds_found": int(confusion[1, 1]),
             "frauds_missed": int(confusion[1, 0]),
-            "false_positives": int(confusion[0, 1]),
+            "false_positives": false_positives,
         },
     }
 

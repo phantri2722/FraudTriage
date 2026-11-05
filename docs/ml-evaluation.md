@@ -1,5 +1,44 @@
 # So sánh và lựa chọn mô hình FraudTriage
 
+## Cổng triển khai production (kiểm tra ngày 2026-11-05)
+
+Cloud Run Job đánh giá **toàn bộ** `fraudTest.csv` trên cùng tập có nhãn cho
+candidate và champion, sau đó kiểm tra `gate.json`. Champion tại commit
+`f6103c2390645790a6954929a265c05e4c6150d6` có 555.719 giao dịch,
+2.145 giao dịch gian lận (0,386%), AP 0,7804, Recall@Top1% 0,8853.
+Ngưỡng routing cố định từ validation đưa 25.218 giao dịch (4,54%) vào review:
+Recall vận hành 0,9809, Precision vận hành 0,0834, 41 ca gian lận bị bỏ sót
+và 23.114 cảnh báo sai (41,59 trên 1.000 giao dịch). Precision cao hơn tỷ lệ
+gian lận nền khoảng 21,6 lần, nhưng số cảnh báo sai vẫn là tải đáng kể cho
+analyst.
+
+| Kiểm tra khi triển khai | Ngưỡng | Lý do |
+| --- | ---: | --- |
+| AP tối thiểu | 0,70 | Thấp hơn champion hiện tại khoảng 10% để làm sàn cho lần triển khai đầu. |
+| Recall@Top1% tối thiểu | 0,85 | Bảo đảm nhóm ưu tiên cao còn bắt được phần lớn gian lận. |
+| Recall tại ngưỡng review tối thiểu | 0,95 | Bảo vệ luồng quyết định thật, không chỉ thứ hạng score. |
+| Tỷ lệ review tối đa | 5% | Công suất review đã được nhóm chốt. |
+| AP so với champion | Không giảm | Cùng tập đánh giá nên so sánh trực tiếp. |
+| Recall@Top1% so với champion | Giảm tối đa 2 điểm phần trăm | Với 2.145 ca fraud, tương đương khoảng 43 ca. |
+| Recall tại ngưỡng review so với champion | Giảm tối đa 1 điểm phần trăm | Khoảng 21 ca fraud trên tập hiện tại. |
+| Cảnh báo sai trên 1.000 giao dịch | Tăng tối đa 10% | Giới hạn tải review sai, kể cả khi vẫn dưới 5% tổng giao dịch. |
+
+AP đo khả năng xếp hạng trên toàn bộ các ngưỡng. Recall@Top1% đo hiệu quả ở
+hàng đợi ưu tiên cao. Recall và Precision tại ngưỡng review đo kết quả thực tế
+theo routing. Số cảnh báo sai trên 1.000 giao dịch giúp diễn giải workload.
+Gate kiểm tra số dòng, số fraud, các số đếm routing và tỷ lệ phải khớp; dữ liệu
+candidate và champion phải có cùng SHA-256. `gate.json` ghi rõ từng điều kiện
+và metric của hai phía. Những ngưỡng này là chính sách nghiệm thu cho dataset
+demo, được neo vào champion đã chạy; không suy ra hiệu quả trên giao dịch thật
+khi tỷ lệ gian lận, chi phí điều tra hoặc nhãn thay đổi.
+
+Tập test đã được dùng lặp lại để quyết định release nên không còn là ước lượng
+nghiệm thu độc lập. Trước khi khẳng định khả năng triển khai ngoài demo cần
+thêm tập thời gian mới chưa dùng để chọn model/ngưỡng, đo nhiều cửa sổ,
+theo dõi độ trễ scoring và tỷ lệ lỗi, cùng tỷ lệ review và chất lượng nhãn
+trong vận hành. Score chưa được hiệu chuẩn nên không diễn giải là xác suất
+gian lận.
+
 Báo cáo từ lần chạy Docker ngày 2026-10-30; số liệu sinh bởi `ml/train.py`.
 
 ## Protocol

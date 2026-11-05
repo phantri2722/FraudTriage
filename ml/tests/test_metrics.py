@@ -10,6 +10,9 @@ def test_required_metrics_match_known_predictions():
     scores = np.zeros(100)
     scores[:4] = [0.9, 0.4, 0.1, 0.8]
     result = metrics(labels, scores, medium=0.5, high=0.85)
+    assert result["rows"] == 100
+    assert result["fraud_count"] == 3
+    assert result["fraud_prevalence"] == .03
     assert result["confusion_matrix"] == [[96, 1], [2, 1]]
     assert result["precision"] == 0.5
     assert result["recall"] == pytest.approx(1 / 3)
@@ -27,3 +30,5 @@ def test_required_metrics_match_known_predictions():
     assert routing["review_recall"] == result["recall"]
     assert routing["frauds_found"] == 1 and routing["frauds_missed"] == 2
     assert routing["false_positives"] == 1
+    assert routing["false_positives_per_1000"] == 10
+    assert routing["precision_lift_over_prevalence"] == pytest.approx(0.5 / .03)

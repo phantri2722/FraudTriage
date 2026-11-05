@@ -41,7 +41,10 @@ cần được thiết kế tương thích ngược vì rollback code không đ�
 `champion.json` lỗi sau khi VM đã khỏe, workflow báo thất bại; chạy lại cùng commit để
 đối chiếu và hoàn tất manifest. Không chạy hai release production đồng thời.
 
-Giới hạn review dùng biến GitHub `ML_MAX_REVIEW_RATE=0.05`, đã được nhóm chốt theo mô hình
-hiện tại. Dataset
-`fraudTest.csv` hiện được dùng làm tập regression có nhãn; cần giữ tập nghiệm thu cuối
-riêng khi bổ sung dữ liệu mới.
+Giới hạn review dùng biến GitHub `ML_MAX_REVIEW_RATE=0.05`, đã được nhóm chốt
+theo mô hình hiện tại. Gate còn yêu cầu AP, Recall@Top1%, Recall tại ngưỡng
+review và khối lượng cảnh báo sai so với champion; các mức cụ thể và số liệu
+neo ngưỡng nằm trong [đánh giá ML](ml-evaluation.md). Nếu một điều kiện không đạt,
+Cloud Run Job thất bại và release dừng trước khi cập nhật VM hoặc champion.
+`fraudTest.csv` hiện được dùng làm tập regression có nhãn; cần giữ tập nghiệm
+thu cuối riêng khi bổ sung dữ liệu mới.
