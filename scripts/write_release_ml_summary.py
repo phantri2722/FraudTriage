@@ -42,8 +42,12 @@ def render(candidate=None, baseline=None, gate=None, release_id=""):
     lines += ["| Chỉ số | Model cũ | Model mới | Chênh lệch mới − cũ |",
               "| --- | ---: | ---: | ---: |"]
     old, new = baseline.get("metrics", {}), candidate.get("metrics", {})
+    # Legacy reports contain AP only; never display it as trapezoidal PR-AUC.
+    old = dict(old, average_precision=old.get("average_precision", old.get("pr_auc_average_precision")))
+    new = dict(new, average_precision=new.get("average_precision", new.get("pr_auc_average_precision")))
     measures = [
-        ("PR-AUC (Average Precision)", "pr_auc_average_precision", 4, False),
+        ("PR-AUC (trapezoidal)", "pr_auc", 4, False),
+        ("Average Precision (AP)", "average_precision", 4, False),
         ("Recall@Top1%", "recall_at_top1pct", 2, True),
         ("Precision tại ngưỡng review", "precision", 2, True),
         ("Recall tại ngưỡng review", "recall", 2, True),
@@ -64,6 +68,9 @@ def render(candidate=None, baseline=None, gate=None, release_id=""):
                 delta += " điểm %"
         lines.append(f"| {label} | {number(left, digits, percent)} | "
                      f"{number(right, digits, percent)} | {delta} |")
+    lines += ["", "PR-AUC: trapezoidal integration of the Precision-Recall curve. "
+              "AP: non-interpolated Average Precision; promotion AP checks use AP. "
+              "Missing historical PR-AUC is shown as —, never inferred from AP."]
     if candidate:
         lines += ["", f"Test: **{cell(candidate.get('rows', '—'))} giao dịch**; "
                   f"fraud: **{cell(new.get('fraud_count', '—'))}**.", "",

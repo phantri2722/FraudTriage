@@ -12,7 +12,7 @@ import joblib
 import numpy as np
 from catboost import Pool
 from fraud_ml.features import CATEGORICAL, FEATURE_VERSION, FEATURES, features, load_rows
-from fraud_ml.metrics import metrics
+from fraud_ml.metrics import METRIC_DEFINITIONS, metrics
 from fraud_ml.pipeline import build_model
 from threadpoolctl import threadpool_limits
 
@@ -47,8 +47,7 @@ def train(args):
         "protocol": "Full source by default; chronological 80/20 train/validation; later test file",
         "history_policy": "cold_start_each_split",
         "threshold_policy": "Validation quantiles: review ~5%, high ~1%; frozen before test",
-        "metric_definitions": {"requirement_source": "CHU DE 5, section 4.2",
-                               "pr_auc": "Average Precision, not trapezoidal integration"},
+        "metric_definitions": METRIC_DEFINITIONS,
         "splits": {name: split_info(rows) for name, rows in
                    [("train", training), ("validation", validation), ("test", test)]},
         "data_hash": hashlib.sha256(source.to_csv(index=False).encode()).hexdigest(),

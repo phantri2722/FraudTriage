@@ -38,7 +38,9 @@ def _values(report: dict) -> dict:
             or top1_found > min(top1_count, frauds)):
         raise ValueError("Routing counts do not reconcile")
     values = {
-        "ap": metrics["pr_auc_average_precision"],
+        # Older frozen reports used this misleading key for AP, never for PR-AUC.
+        "ap": (metrics["average_precision"] if "average_precision" in metrics
+               else metrics["pr_auc_average_precision"]),
         "top1_recall": metrics["recall_at_top1pct"],
         "routing_recall": routing["review_recall"],
         "routing_precision": routing["review_precision"],

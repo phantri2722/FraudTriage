@@ -26,6 +26,15 @@ def test_same_candidate_passes_full_promotion_gate():
     assert result["passed"] and all(result["checks"].values())
 
 
+def test_new_metric_names_compare_ap_with_legacy_ap_not_pr_auc():
+    candidate = report()
+    candidate["metrics"]["average_precision"] = candidate["metrics"].pop("pr_auc_average_precision")
+    candidate["metrics"]["pr_auc"] = .6
+    result = compare(candidate, report(), max_review_rate=.05)
+    assert result["passed"]
+    assert result["candidate_metrics"]["ap"] == .8
+
+
 def test_full_test_champion_meets_new_initial_policy():
     rows, frauds, found, false_positives = 555_719, 2_145, 2_104, 23_114
     review = found + false_positives

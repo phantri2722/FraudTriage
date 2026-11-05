@@ -23,18 +23,24 @@ def render_current(report):
     for name, split in report["splits"].items():
         lines.append(f"| {name} | {split['rows']} | {split['frauds']} | "
                      f"{split['start']} | {split['end']} |")
-    lines += ["", "| Evaluation | AP | Precision | Recall | F1 | Recall@Top1% | FP@Top1% | Review % |",
-              "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    lines += ["", "| Evaluation | PR-AUC (trapezoidal) | AP | Precision | Recall | F1 | Recall@Top1% | FP@Top1% | Review % |",
+              "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     results = [("CatBoost validation", report["validation"])]
     if "test" in report:
         results.append(("CatBoost test", report["test"]))
     if "rule_amount_baseline" in report:
         results.append(("Amount rule test", report["rule_amount_baseline"]["test"]))
     for name, result in results:
-        lines.append(f"| {name} | {result['pr_auc_average_precision']:.4f} | "
+        pr_auc = f"{result['pr_auc']:.4f}" if "pr_auc" in result else "—"
+        ap = result.get("average_precision", result.get("pr_auc_average_precision"))
+        lines.append(f"| {name} | {pr_auc} | {ap:.4f} | "
                      f"{result['precision']:.4f} | {result['recall']:.4f} | {result['f1']:.4f} | "
                      f"{result['recall_at_top1pct']:.4f} | {result['false_positives_at_top1pct']} | "
                      f"{100 * result['routing']['review_rate']:.2f} |")
+    lines += ["", "PR-AUC uses trapezoidal integration of the Precision-Recall curve. "
+              "AP is non-interpolated Average Precision, reported separately. "
+              "A dash means the historical report did not measure PR-AUC. "
+              "Production AP gates remain AP gates."]
     if "test" in report:
         lines += ["", "Test confusion matrix `[[TN, FP], [FN, TP]]`:", "", "```json",
                   json.dumps(report["test"]["confusion_matrix"]), "```"]
