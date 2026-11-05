@@ -32,3 +32,15 @@ def test_required_metrics_match_known_predictions():
     assert routing["false_positives"] == 1
     assert routing["false_positives_per_1000"] == 10
     assert routing["precision_lift_over_prevalence"] == pytest.approx(0.5 / .03)
+
+
+@pytest.mark.parametrize("labels,scores,pr_auc,ap", [
+    ([1, 0, 1], [.9, .8, .7], 19 / 24, 5 / 6),
+    ([1, 0], [.5, .5], 3 / 4, 1 / 2),
+    ([1, 0], [.9, .1], 1., 1.),
+])
+def test_pr_auc_and_ap_have_distinct_definitions(labels, scores, pr_auc, ap):
+    result = metrics(labels, scores, medium=.5, high=.85)
+    assert result["pr_auc"] == pytest.approx(pr_auc)
+    assert result["average_precision"] == pytest.approx(ap)
+    assert "pr_auc_average_precision" not in result

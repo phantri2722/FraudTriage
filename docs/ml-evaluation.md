@@ -4,6 +4,26 @@ Pipeline hiện tại chỉ train một CatBoost với 59 feature causal. Kết 
 phần **Current single-model evaluation** bên dưới; bảng nhiều model trên 30.000
 dòng là benchmark lịch sử, không phải cấu hình train hiện tại.
 
+## Định nghĩa PR-AUC và AP theo yêu cầu đề bài
+
+Mục 4.2 của [Chủ đề 5](CHỦ%20ĐỀ%205.docx.md) yêu cầu báo cáo **PR-AUC,
+Precision, Recall, F1 và confusion matrix trên cùng test set; so sánh với baseline**.
+Đề không chỉ định công thức tích phân và không quy định PR-AUC là Average Precision.
+
+Trong báo cáo hiện tại, **PR-AUC** là diện tích hình thang dưới đường cong
+Precision–Recall: `precision_recall_curve(y_true, scores)` rồi `auc(recall, precision)`.
+**Average Precision (AP)** được tính riêng bằng `average_precision_score`, tương ứng
+tổng precision có trọng số là mức tăng recall, không nội suy tuyến tính.
+Hai chỉ số có thể khác nhau; không dùng AP thay cho PR-AUC.
+
+Các JSON mới dùng hai trường `pr_auc` và `average_precision`. Trường cũ
+`pr_auc_average_precision` chỉ chứa AP; khi đọc báo cáo cũ, không suy ra PR-AUC
+từ trường này. Gate yêu cầu PR-AUC ≥ 0,70 và không giảm so với champion; AP chỉ
+được báo cáo, không chặn deploy. Đây là chính sách riêng của dự án, không phải
+ngưỡng do đề bài quy định. Báo cáo chỉ có AP phải được đánh giá lại từ artifact
+đã lưu; Cloud Run Job chạy lại evaluation cho cả candidate và champion.
+Model và ngưỡng routing được giữ nguyên khi tính lại metric từ score.
+
 ## Cổng triển khai production (kiểm tra ngày 2026-11-05)
 
 Cloud Run Job đánh giá **toàn bộ** `fraudTest.csv` trên cùng tập có nhãn cho
@@ -18,11 +38,11 @@ analyst.
 
 | Kiểm tra khi triển khai | Ngưỡng | Lý do |
 | --- | ---: | --- |
-| AP tối thiểu | 0,70 | Thấp hơn champion hiện tại khoảng 10% để làm sàn cho lần triển khai đầu. |
+| PR-AUC tối thiểu | 0,70 | Sàn của dự án, neo vào PR-AUC 0,7825 của model v1 đã đánh giá lại; không phải ngưỡng do đề bài quy định. |
 | Recall@Top1% tối thiểu | 0,85 | Bảo đảm nhóm ưu tiên cao còn bắt được phần lớn gian lận. |
 | Recall tại ngưỡng review tối thiểu | 0,95 | Bảo vệ luồng quyết định thật, không chỉ thứ hạng score. |
 | Tỷ lệ review tối đa | 5% | Công suất review đã được nhóm chốt. |
-| AP so với champion | Không giảm | Cùng tập đánh giá nên so sánh trực tiếp. |
+| PR-AUC so với champion | Không giảm | So sánh diện tích hình thang trên cùng tập đánh giá; dung sai số học 1e-12. |
 | Recall@Top1% so với champion | Giảm tối đa 2 điểm phần trăm | Với 2.145 ca fraud, tương đương khoảng 43 ca. |
 | Recall tại ngưỡng review so với champion | Giảm tối đa 1 điểm phần trăm | Khoảng 21 ca fraud trên tập hiện tại. |
 | Cảnh báo sai trên 1.000 giao dịch | Tăng tối đa 10% | Giới hạn tải review sai, kể cả khi vẫn dưới 5% tổng giao dịch. |
@@ -51,7 +71,7 @@ Báo cáo từ lần chạy Docker ngày 2026-10-30; số liệu sinh bởi `ml/
 - Cùng đầu vào: amt, category, giờ giao dịch; không có lịch sử tài khoản.
 - Chọn model bằng validation Average Precision; test chỉ để báo cáo sau khi chốt lựa chọn.
 - Hai ngưỡng routing là quantile validation cho review khoảng 5%, High khoảng 1%.
-- PR-AUC bên dưới dùng Average Precision, không phải tích phân hình thang.
+- Bảng lịch sử bên dưới chỉ lưu AP, chưa báo cáo PR-AUC theo hình thang; không đổi nhãn các số cũ thành PR-AUC.
 - Đây là benchmark subset, chưa phải full-data/hidden-test được học phần thống nhất.
 
 | Split | Rows | Fraud | Từ | Đến |
@@ -120,11 +140,13 @@ Thresholds (medium, high): `[0.01534700814105262, 0.3684402060579571]`.
 | validation | 259335 | 1538 | 2020-03-06 07:16:43 | 2020-06-21 12:13:37 |
 | test | 555719 | 2145 | 2020-06-21 12:14:25 | 2020-12-31 23:59:34 |
 
-| Evaluation | AP | Precision | Recall | F1 | Recall@Top1% | FP@Top1% | Review % |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| CatBoost validation | 0.9630 | 0.1185 | 0.9987 | 0.2118 | 0.9740 | 1096 | 5.00 |
-| CatBoost test | 0.9365 | 0.0834 | 0.9949 | 0.1538 | 0.9702 | 3477 | 4.61 |
-| Amount rule test | 0.1369 | 0.0605 | 0.7515 | 0.1119 | 0.4802 | 4528 | 4.80 |
+| Evaluation | PR-AUC (trapezoidal) | AP | Precision | Recall | F1 | Recall@Top1% | FP@Top1% | Review % |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| CatBoost validation | 0.9630 | 0.9630 | 0.1185 | 0.9987 | 0.2118 | 0.9740 | 1096 | 5.00 |
+| CatBoost test | 0.9365 | 0.9365 | 0.0834 | 0.9949 | 0.1538 | 0.9702 | 3477 | 4.61 |
+| Amount rule test | 0.1368 | 0.1369 | 0.0605 | 0.7515 | 0.1119 | 0.4802 | 4528 | 4.80 |
+
+PR-AUC uses trapezoidal integration of the Precision-Recall curve. AP is non-interpolated Average Precision, reported separately. A dash means the historical report did not measure PR-AUC. Promotion requires PR-AUC >= 0.70 and no PR-AUC regression against the champion; AP is reporting only.
 
 Test confusion matrix `[[TN, FP], [FN, TP]]`:
 
@@ -169,6 +191,16 @@ Scores are uncalibrated. These measurements describe the recorded splits; repeat
 
 ## Kiểm chứng tích hợp bản causal
 
+- Tính lại metric từ model đã lưu trên cùng 555.719 giao dịch test, không train lại:
+
+  | Model/luật | PR-AUC (hình thang) | Average Precision (AP) |
+  | --- | ---: | ---: |
+  | CatBoost causal hiện tại | 0,9365403598 | 0,9365484192 |
+  | Amount rule | 0,1367878807 | 0,1369030158 |
+  | Model v1 đã lưu | 0,7825365880 | 0,7803936009 |
+
+  Bảng trên tách rõ hai phép tính; các giá trị làm tròn bốn chữ số có thể trùng nhau.
+  Báo cáo JSON local và phần Current single-model evaluation đã được cập nhật.
 - Artifact local mặc định: `catboost-b9bfa200fd9d`, được train trên GPU local.
   Job production train lại trên CPU; gate vẫn kiểm tra artifact thực tế của mỗi release.
 - Cả lệnh `ml/train.py` và `ml/evaluate.py` cho Test AP **0,9365484192** trên cùng

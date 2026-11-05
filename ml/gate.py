@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 
 # Demo-dataset floors anchored to the first full-test champion (2026-11-05).
-MIN_AP = 0.70
+MIN_PR_AUC = 0.70
 MIN_TOP1_RECALL = 0.85
 MIN_ROUTING_RECALL = 0.95
 MAX_ROUTING_RECALL_LOSS = 0.01
@@ -16,6 +16,8 @@ MAX_FALSE_POSITIVE_INCREASE = 0.10
 
 def _values(report: dict) -> dict:
     metrics = report["metrics"]
+    if "pr_auc" not in metrics:
+        raise ValueError("Missing trapezoidal PR-AUC; re-evaluate the frozen artifact")
     routing = metrics["routing"]
     rows = report["rows"]
     frauds = metrics["fraud_count"]
@@ -38,7 +40,7 @@ def _values(report: dict) -> dict:
             or top1_found > min(top1_count, frauds)):
         raise ValueError("Routing counts do not reconcile")
     values = {
-        "ap": metrics["pr_auc_average_precision"],
+        "pr_auc": metrics["pr_auc"],
         "top1_recall": metrics["recall_at_top1pct"],
         "routing_recall": routing["review_recall"],
         "routing_precision": routing["review_precision"],
@@ -52,7 +54,7 @@ def _values(report: dict) -> dict:
            or not math.isfinite(v) for v in values.values()):
         raise ValueError("Metrics must be finite numbers")
     if any(not 0 <= values[key] <= 1 for key in
-           ("ap", "top1_recall", "routing_recall", "routing_precision", "review_rate")):
+           ("pr_auc", "top1_recall", "routing_recall", "routing_precision", "review_rate")):
         raise ValueError("Rates must be fractions in [0, 1]")
     if (not math.isclose(values["top1_recall"], top1_found / frauds, abs_tol=1e-12)
             or not math.isclose(values["routing_recall"], found / frauds, abs_tol=1e-12)
@@ -70,7 +72,7 @@ def initial(candidate: dict, *, max_review_rate: float) -> dict:
         raise ValueError("Maximum review rate must be a fraction in [0, 1]")
     values = _values(candidate)
     checks = {
-        "minimum_ap": values["ap"] >= MIN_AP,
+        "minimum_pr_auc": values["pr_auc"] >= MIN_PR_AUC,
         "minimum_top1_recall": values["top1_recall"] >= MIN_TOP1_RECALL,
         "minimum_routing_recall": values["routing_recall"] >= MIN_ROUTING_RECALL,
         "review_capacity": values["review_rate"] <= max_review_rate,
@@ -90,7 +92,7 @@ def compare(candidate: dict, baseline: dict, *, max_review_rate: float) -> dict:
         raise ValueError("Candidate and baseline must have the same fraud count")
     checks = initial(candidate, max_review_rate=max_review_rate)["checks"]
     checks.update({
-        "ap_not_worse": current["ap"] >= previous["ap"] - 1e-12,
+        "pr_auc_not_worse": current["pr_auc"] >= previous["pr_auc"] - 1e-12,
         "top1_recall_loss": current["top1_recall"]
         >= previous["top1_recall"] - MAX_TOP1_RECALL_LOSS,
         "routing_recall_loss": current["routing_recall"]

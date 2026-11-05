@@ -67,6 +67,9 @@ def test_training_validation_thresholds_and_artifact(training_args, monkeypatch)
     assert train.metrics is metrics
     section = render_current(report)
     assert "CatBoost test" in section and "Amount rule test" in section
+    assert "PR-AUC (trapezoidal) | AP" in section
+    assert "pr_auc" in report["test"] and "average_precision" in report["test"]
+    assert "Trapezoidal" in report["metric_definitions"]["pr_auc"]
 
 
 @pytest.mark.parametrize("failure", ["time", "ids", "labels"])
@@ -133,6 +136,8 @@ def test_evaluation_transform_and_full_csv(training_args, monkeypatch, version, 
     assert report["evaluation_dataset_sha256"] == hashlib.sha256(
         Path(training_args.test_csv).read_bytes()).hexdigest()
     assert report["feature_version"] == version
+    assert "pr_auc" in report["metrics"] and "average_precision" in report["metrics"]
+    assert "Trapezoidal" in report["metric_definitions"]["pr_auc"]
 
 
 def test_summary_preserves_historical_gate_and_is_idempotent():

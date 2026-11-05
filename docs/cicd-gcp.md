@@ -36,7 +36,7 @@ ghi `gate.json`. Khi gate đạt, workflow kiểm tra champion chưa đổi từ
 chép gói cấu hình sang VM qua IAP và gọi `vm-deploy.sh`.
 
 Trong GitHub → Actions → workflow release → **Summary**, job `ml` hiển thị bảng
-model cũ/mới (AP, Recall@Top1%, Precision/Recall/F1 tại ngưỡng review, tỷ lệ review,
+model cũ/mới (PR-AUC, AP, Recall@Top1%, Precision/Recall/F1 tại ngưỡng review, tỷ lệ review,
 fraud bỏ sót, cảnh báo sai) và từng điều kiện gate. Bảng dùng báo cáo Cloud Run,
 không dùng số đo GPU local, và vẫn được tạo khi gate fail. Nếu train lỗi trước
 khi có báo cáo, Summary ghi rõ dữ liệu còn thiếu thay vì suy ra điểm số.
@@ -73,9 +73,47 @@ cần được thiết kế tương thích ngược vì rollback code không đ�
 đối chiếu và hoàn tất manifest. Không chạy hai release production đồng thời.
 
 Giới hạn review dùng biến GitHub `ML_MAX_REVIEW_RATE=0.05`, đã được nhóm chốt
-theo mô hình hiện tại. Gate còn yêu cầu AP, Recall@Top1%, Recall tại ngưỡng
+theo mô hình hiện tại. Gate yêu cầu PR-AUC ≥ 0,70 và không giảm so với champion;
+AP chỉ dùng để báo cáo. Gate còn kiểm tra Recall@Top1%, Recall tại ngưỡng
 review và khối lượng cảnh báo sai so với champion; các mức cụ thể và số liệu
 neo ngưỡng nằm trong [đánh giá ML](ml-evaluation.md). Nếu một điều kiện không đạt,
 Cloud Run Job thất bại và release dừng trước khi cập nhật VM hoặc champion.
 `fraudTest.csv` hiện được dùng làm tập regression có nhãn; cần giữ tập nghiệm
 thu cuối riêng khi bổ sung dữ liệu mới.
+
+## Điều kiện model được phép deploy
+
+Candidate là model mới; champion là model đang được dùng làm baseline của release.
+Tất cả điều kiện áp dụng phải đạt thì `gate.json` mới có `passed: true`.
+
+| Điều kiện | Ngưỡng bắt buộc | Phạm vi |
+| --- | --- | --- |
+| PR-AUC tối thiểu | ≥ 0,70, tính bằng tích phân hình thang đường cong Precision–Recall | Mọi candidate |
+| Recall@Top1% tối thiểu | ≥ 85% fraud được tìm thấy trong nhóm 1% giao dịch có score cao nhất | Mọi candidate |
+| Recall tại ngưỡng review | ≥ 95% fraud được đưa vào tập Medium + High | Mọi candidate |
+| Tỷ lệ review | ≤ `ML_MAX_REVIEW_RATE`, hiện là 5% tổng số giao dịch | Mọi candidate |
+| PR-AUC so với champion | Không giảm; dung sai số học 1e-12 | Khi có champion |
+| Recall@Top1% so với champion | Giảm tối đa 2 điểm phần trăm | Khi có champion |
+| Recall review so với champion | Giảm tối đa 1 điểm phần trăm | Khi có champion |
+| False positives trên 1.000 giao dịch | Không vượt quá 110% giá trị của champion | Khi có champion |
+
+Ví dụ: champion có Recall@Top1% là 90% thì candidate phải đạt ít nhất 88%,
+đồng thời vẫn phải đạt sàn 85%. Champion có 40 cảnh báo sai trên 1.000 giao dịch
+thì candidate được phép có tối đa 44. Nếu chưa có champion, chỉ áp dụng bốn
+điều kiện đầu. Các ngưỡng này là chính sách của dự án, không phải ngưỡng do
+Chủ đề 5 quy định.
+
+Trước khi xét gate, báo cáo phải có PR-AUC hợp lệ; các metric được kiểm tra phải
+là số hữu hạn và các tỷ lệ phải nằm trong khoảng cho phép. Số đếm fraud, review,
+false positives và các tỷ lệ tương ứng phải khớp. Candidate và champion phải được
+đánh giá trên cùng test CSV theo SHA-256, cùng số dòng và số fraud. Báo cáo cũ
+chỉ có AP phải được đánh giá lại từ artifact; không dùng AP thay cho PR-AUC.
+Ngưỡng routing được chọn trên validation và giữ cố định khi đánh giá test.
+
+AP, Precision, F1 và confusion matrix vẫn được báo cáo; AP, Precision và F1
+chưa có ngưỡng chặn deploy riêng. Gate PASS cho phép bước deploy tiếp tục;
+workflow còn kiểm tra champion chưa đổi kể từ lúc đánh giá. Chỉ sau khi triển
+khai và kiểm tra VM thành công, workflow mới cập nhật `champion.json`.
+
+Logic thực thi nằm tại [`ml/gate.py`](../ml/gate.py); bước đánh giá candidate và
+champion nằm tại [`deploy/ml_job.py`](../deploy/ml_job.py).

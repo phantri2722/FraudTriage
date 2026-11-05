@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 from fraud_ml.features import load_rows
-from fraud_ml.metrics import metrics
+from fraud_ml.metrics import METRIC_DEFINITIONS, metrics
 from fraud_ml.predictor import Predictor
 from threadpoolctl import threadpool_limits
 
@@ -41,6 +41,7 @@ def main() -> None:
         raise ValueError("Incomplete or non-finite predictions")
     del frame
     report = {
+        "metric_definitions": METRIC_DEFINITIONS,
         "evaluation_dataset_sha256": file_sha256(args.csv),
         "model_version": predictor.version,
         "feature_version": predictor.artifact["feature_version"],

@@ -4,10 +4,18 @@ import math
 
 import numpy as np
 from sklearn.metrics import (
+    auc,
     average_precision_score,
     confusion_matrix,
+    precision_recall_curve,
     precision_recall_fscore_support,
 )
+
+METRIC_DEFINITIONS = {
+    "requirement_source": "CHU DE 5, section 4.2 (requires PR-AUC; integration unspecified)",
+    "pr_auc": "Trapezoidal area: auc(recall, precision) from precision_recall_curve",
+    "average_precision": "Non-interpolated Average Precision: average_precision_score",
+}
 
 
 def metrics(labels, scores, medium, high):
@@ -26,9 +34,11 @@ def metrics(labels, scores, medium, high):
     review = middle + high_count
     frauds, false_positives = int(labels.sum()), int(confusion[0, 1])
     prevalence = frauds / len(labels)
+    curve_precision, curve_recall, _ = precision_recall_curve(labels, scores)
     return {
         "rows": len(labels), "fraud_count": frauds, "fraud_prevalence": prevalence,
-        "pr_auc_average_precision": float(average_precision_score(labels, scores)),
+        "pr_auc": float(auc(curve_recall, curve_precision)),
+        "average_precision": float(average_precision_score(labels, scores)),
         "precision": float(precision), "recall": float(recall), "f1": float(f1),
         "confusion_matrix": confusion.tolist(), "top1pct_count": k,
         "frauds_found_at_top1pct": found, "precision_at_top1pct": found / k,
