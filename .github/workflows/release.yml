@@ -3,6 +3,11 @@ name: build release images
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - docs/**
+      - README.md
+      - contracts/*.md
+      - .github/workflows/**
   workflow_dispatch:
 
 permissions:

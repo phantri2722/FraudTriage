@@ -18,8 +18,19 @@ Các cờ CPU/RAM/timeout của job theo
 
 ## Luồng phát hành
 
-Pull request chạy lint, unit test, build FE và integration test Docker/Playwright. Merge vào `main`
-kích hoạt `release.yml`. Workflow build hai image gắn commit, lưu digest, chạy Cloud Run Job.
+`ci.yml` chỉ chạy cho pull request vào `main` hoặc khi chạy thủ công. PR chạy lint,
+unit test, build FE và integration test Docker/Playwright. Docker image chỉ build
+trong job integration, không lặp lại ở các job Python/frontend. Integration train
+model smoke với 30.000 dòng nguồn (24.000 train / 6.000 validation, điều chỉnh theo
+mốc thời gian), đọc 5.000 dòng test, tối đa 60 vòng trên 2 thread và bỏ báo cáo test.
+Model này chỉ kiểm tra luồng train → nạp artifact → scoring/API/UI; không dùng để
+nghiệm thu chất lượng hoặc deploy.
+
+Merge vào `main` chỉ kích hoạt `release.yml`, không chạy lại bộ `checks` của PR.
+Nếu commit chỉ đổi `docs/**`, README, tài liệu contracts hoặc workflow, release
+không tự chạy; vẫn có thể chạy thủ công khi cần. Thay đổi code/runtime hoặc
+cấu hình deploy ngoài thư mục workflow vẫn kích hoạt release bình thường.
+Workflow release build hai image gắn commit, lưu digest, chạy Cloud Run Job.
 Job tải dataset Sparkov vào bucket, train model, đánh giá candidate và champion trên cùng CSV,
 ghi `gate.json`. Khi gate đạt, workflow kiểm tra champion chưa đổi từ lúc đánh giá,
 chép gói cấu hình sang VM qua IAP và gọi `vm-deploy.sh`.
