@@ -40,7 +40,7 @@ def render_current(report):
     lines += ["", "PR-AUC uses trapezoidal integration of the Precision-Recall curve. "
               "AP is non-interpolated Average Precision, reported separately. "
               "A dash means the historical report did not measure PR-AUC. "
-              "Production AP gates remain AP gates."]
+              "Promotion requires PR-AUC >= 0.70 and no PR-AUC regression against the champion; AP is reporting only."]
     if "test" in report:
         lines += ["", "Test confusion matrix `[[TN, FP], [FN, TP]]`:", "", "```json",
                   json.dumps(report["test"]["confusion_matrix"]), "```"]

@@ -69,7 +69,7 @@ def render(candidate=None, baseline=None, gate=None, release_id=""):
         lines.append(f"| {label} | {number(left, digits, percent)} | "
                      f"{number(right, digits, percent)} | {delta} |")
     lines += ["", "PR-AUC: trapezoidal integration of the Precision-Recall curve. "
-              "AP: non-interpolated Average Precision; promotion AP checks use AP. "
+              "AP: non-interpolated Average Precision; promotion checks use PR-AUC (minimum 0.70; no regression against the champion). "
               "Missing historical PR-AUC is shown as —, never inferred from AP."]
     if candidate:
         lines += ["", f"Test: **{cell(candidate.get('rows', '—'))} giao dịch**; "

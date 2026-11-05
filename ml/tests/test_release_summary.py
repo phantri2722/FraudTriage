@@ -29,7 +29,7 @@ def test_missing_reports_never_claim_a_pass_or_invent_old_score():
     missing = render()
     assert "Chưa có kết quả" in missing
     assert "Chưa có báo cáo model mới" in missing
-    first_release = render(report(), gate={"passed": True, "checks": {"minimum_ap": True}})
+    first_release = render(report(), gate={"passed": True, "checks": {"minimum_pr_auc": True}})
     assert "Chưa có báo cáo champion" in first_release
     assert "| Average Precision (AP) | — | 0.8000 | — |" in first_release
 
