@@ -11,6 +11,8 @@ from sqlalchemy.orm import sessionmaker
 
 PAYLOAD = {
     "transaction_id": "tx-validation",
+    "account_token": "acct_test", "merchant_token": "merchant_test", "city_token": "city_test",
+    "gender": "F", "state": "CA", "job": "Engineer", "dob": "1980-01-02", "city_pop": 1000,
     "trans_date_trans_time": "2020-06-22T12:00:00",
     "amt": 100.0,
     "category": "shopping_net",
@@ -39,6 +41,16 @@ def admission(tmp_path):
 
 @pytest.mark.parametrize("changes", [
     {"is_fraud": 1},
+    {"cc_num": "4111111111111111"},
+    {"account_token": "4111111111111111"},
+    {"merchant_token": "raw merchant name"},
+    {"city_token": "city/invalid"},
+    {"gender": "unknown"},
+    {"state": "California"},
+    {"job": " "},
+    {"dob": "invalid"},
+    {"city_pop": -1},
+    {"city_pop": 1.5},
     {"amt": -1},
     {"lat": 91},
     {"category": " "},
@@ -62,6 +74,17 @@ def test_accept_returns_location_and_pending_state(admission):
     with factory() as session:
         assert session.get(Transaction, PAYLOAD["transaction_id"]) is not None
         assert session.scalar(select(func.count()).select_from(Outbox)) == 1
+
+
+@pytest.mark.parametrize("field", [
+    "account_token", "merchant_token", "city_token", "gender", "state", "job", "dob", "city_pop",
+])
+def test_account_context_is_required(admission, field):
+    client, factory = admission
+    payload = {key: value for key, value in PAYLOAD.items() if key != field}
+    assert client.post("/transactions", json=payload).status_code == 422
+    with factory() as session:
+        assert session.scalar(select(func.count()).select_from(Outbox)) == 0
 
 
 def test_ingestion_api_only_exposes_its_own_routes(admission):

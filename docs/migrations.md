@@ -7,7 +7,7 @@ fraudtriage, bốn schema và role tách quyền ghi.
 | Schema | Role runtime | Bảng chính |
 | --- | --- | --- |
 | ingestion | ft_ingestion | transactions, outbox, inbox |
-| scoring | ft_scoring | scoring_results, outbox, inbox |
+| scoring | ft_scoring | scoring_results, feature_history, outbox, inbox |
 | cases | ft_cases | cases, case_audit, auth_*, outbox, inbox |
 | copilot | ft_copilot | brief_jobs, knowledge_*, outbox, inbox |
 
@@ -48,9 +48,15 @@ không sinh tự động. Setup cấp lại quyền bảng/sequence sau mỗi l�
 - `0003_knowledge`: tạo kho playbook và chỉ mục pgvector trong schema Copilot.
 - `0004_query_indexes`: tạo chỉ mục cho outbox, trạng thái giao dịch và bộ lọc case.
 - `0005_auth`: tạo user, session và dữ liệu giới hạn đăng nhập trong schema Cases.
+- `0006_feature_history`: lưu state JSON, phiên bản cập nhật và mốc thứ tự nguồn
+  theo `account_token` trong schema Scoring; lịch sử tồn tại qua restart worker.
+  Mốc thứ tự là `(trans_date_trans_time, transaction_id)`, so thời gian trước rồi
+  ID theo thứ tự từ điển; cùng thời gian với ID lớn hơn vẫn hợp lệ. ID không là
+  đặc trưng ML. Cần lưu đủ cả hai thành phần để kiểm tra khóa đến muộn.
 
 Các revision tạo trực tiếp cấu trúc đích; không có bước gộp bảng vào public rồi
-chuyển ngược về schema. Head hiện tại là `0005`.
+chuyển ngược về schema. Head trong mã nguồn là `0006`; đây không phải xác nhận
+database đang chạy đã được migrate. Chạy setup trước khi bật worker dùng lịch sử.
 
 Downgrade cũng phải dừng writer, drain outbox và backup; DDL downgrade có thể xóa
 các bảng theo revision. Thử trên database development trước.

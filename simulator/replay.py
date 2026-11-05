@@ -15,7 +15,7 @@ from fraud_ml.features import load_rows, payload
 
 
 def replay_one(client, row, timeout, id_prefix=""):
-    body = payload(row)
+    body = payload(row, namespace=id_prefix)
     body["transaction_id"] = id_prefix + body["transaction_id"]
     submitted = time.monotonic()
     for attempt in range(4):
@@ -54,7 +54,8 @@ def main():
     parser.add_argument("--csv", default="datasets/fraudTest.csv")
     parser.add_argument("--limit", type=int, default=200)
     parser.add_argument("--url", default="http://127.0.0.1:8000")
-    parser.add_argument("--concurrency", type=int, default=4)
+    parser.add_argument("--concurrency", type=int, default=1,
+                        help="Use 1 for exact historical replay; higher values may arrive late")
     parser.add_argument("--timeout", type=float, default=60)
     parser.add_argument("--id-prefix", default="", help="Unique run prefix for fresh load measurements")
     parser.add_argument("--rate", type=float, default=0, help="Target requests/second; zero is unpaced")

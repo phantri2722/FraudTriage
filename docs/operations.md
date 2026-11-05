@@ -33,6 +33,23 @@ Bỏ download/trainer khi đã có dataset/artifact/checksum. Simulator nhận 2
 polling terminal. ID/payload cũ lấy record cũ; dùng id-prefix mới cho lượt đo mới.
 Latency client gồm HTTP/polling; không dùng latency trả 202 thay scoring latency.
 
+Hợp đồng code mới yêu cầu context tài khoản/merchant/city và nhân khẩu học đầy đủ;
+xem [các trường bắt buộc và payload mẫu](../contracts/README.md#required-transaction-context).
+Giữ bí danh account ổn định trong cùng lịch sử, không gửi số thẻ gốc. Scoring lưu
+lịch sử theo account với khóa `(trans_date_trans_time, transaction_id)`, so thời
+gian trước rồi ID theo thứ tự từ điển. Cùng thời gian với ID lớn hơn mốc đã lưu
+được chấm; khóa nhỏ hơn hoặc bằng mốc thành `unscored` (ngoại lệ, không Low),
+không cập nhật lịch sử. Retry đúng ID/payload vẫn lấy kết quả cũ; giữ nguyên ID nguồn
+khi retry. `transaction_id` chỉ phục vụ thứ tự/chống trùng, không là đặc trưng ML.
+Dashboard tạo account giả mới cho mỗi lượt gửi, dùng chung account trong lượt và
+tăng thời gian từng giao dịch; gửi lại form không đụng lịch sử lượt trước.
+Smoke/fault check dùng account giả riêng để các lần chạy không xung đột thời gian.
+
+Code ML mới dùng một CatBoost, 59 đặc trưng nhân quả, toàn bộ nguồn train chia
+80/20 theo thời gian và toàn bộ test. Cần artifact/checksum tương thích khi chạy
+code mới; artifact ba đặc trưng cũ không thay thế được. Đây là hướng dẫn cho thay
+đổi mã nguồn, không xác nhận stack đang chạy đã được nâng cấp hoặc có số đo mới.
+
 OpenAI lỗi không cản API/scoring; chỉ copilot đợi indexer. Dashboard đăng nhập
 analyst/lead, mật khẩu từ .env. Đổi mật khẩu rồi chạy docker compose run --rm setup;
 phiên cũ của user bị thu hồi. Cookie HttpOnly có CSRF/origin check.

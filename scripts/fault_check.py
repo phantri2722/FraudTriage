@@ -19,13 +19,19 @@ def compose(*args, expected=0):
 def main():
     env = dotenv_values(".env")
     checked = []
+    run_id = uuid4().hex
     headers = {"Authorization": f"Bearer {env['INGEST_API_KEY']}"}
     with httpx.Client(base_url="http://localhost:8000", headers=headers, timeout=10) as client:
         def send(label):
             data = {"transaction_id": f"fault-{label}-{uuid4().hex}",
                     "trans_date_trans_time": "2020-06-22T02:00:00", "amt": 950,
                     "category": "shopping_net", "lat": 10, "long": 106,
-                    "merch_lat": 11, "merch_long": 107}
+                    "merch_lat": 11, "merch_long": 107,
+                    "account_token": f"fault-account-{uuid4().hex}",
+                    "merchant_token": f"fault-merchant-{run_id}",
+                    "city_token": f"fault-city-{run_id}",
+                    "gender": "F", "state": "CA", "job": "Engineer",
+                    "dob": "1985-06-15", "city_pop": 100000}
             assert client.post("/transactions", json=data).status_code == 202
             assert client.post("/transactions", json=data).status_code == 202
             return data
@@ -70,7 +76,8 @@ def main():
                     raise AssertionError("Case projection missing after scoring recovery")
             checked.append("exactly one business case creation after redelivery")
             compose("stop", "postgres")
-            database_payload = {**crashed, "transaction_id": f"fault-db-{uuid4().hex}"}
+            database_payload = {**crashed, "transaction_id": f"fault-db-{uuid4().hex}",
+                                "account_token": f"fault-account-{uuid4().hex}"}
             unavailable = client.post("/transactions", json=database_payload)
             assert unavailable.status_code == 503, "Unavailable database must not return acceptance"
             compose("start", "postgres")

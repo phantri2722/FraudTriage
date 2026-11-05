@@ -16,17 +16,20 @@ def main() -> None:
     root = Path("/mnt/ml")
     data = root / "data" / "sparkov-v1"
     output = root / "runs" / release_id
+    # A resumed release still needs the same full CSV for both artifact versions.
+    if not all((data / name).is_file() for name in ("fraudTrain.csv", "fraudTest.csv")):
+        subprocess.run(["python", "scripts/download_data.py", "--directory", str(data)], check=True)
     if (output / "model.joblib").exists():
         if not (output / "model.joblib.sha256").exists() or not (output / "ml_metrics.json").exists():
             raise FileExistsError("Release artifact is incomplete; inspect before retrying")
         print(f"Release artifact already exists: {output}")
     else:
-        subprocess.run(["python", "scripts/download_data.py", "--directory", str(data)], check=True)
         subprocess.run([
             "python", "ml/train.py", "--train-csv", str(data / "fraudTrain.csv"),
             "--test-csv", str(data / "fraudTest.csv"),
             "--artifact", str(output / "model.joblib"),
             "--report", str(output / "ml_metrics.json"), "--skip-test-report",
+            "--task-type", "CPU", "--threads", "4",
         ], check=True)
     evaluation = output / "candidate_evaluation.json"
     subprocess.run(["python", "ml/evaluate.py", "--artifact", str(output / "model.joblib"),

@@ -71,6 +71,7 @@ jobs:
           gcloud run jobs update fraudtriage-ml \
             --project="$GCP_PROJECT_ID" --region="$GCP_REGION" \
             --image="$image" --command=python --args=deploy/ml_job.py \
+            --cpu=4 --memory=8Gi --task-timeout=3600s \
             --set-env-vars="RELEASE_ID=$GITHUB_SHA,ML_MAX_REVIEW_RATE=$ML_MAX_REVIEW_RATE" --quiet
           gcloud run jobs execute fraudtriage-ml \
             --project="$GCP_PROJECT_ID" --region="$GCP_REGION" --wait --quiet

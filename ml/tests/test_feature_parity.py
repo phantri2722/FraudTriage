@@ -6,7 +6,8 @@ import joblib
 import numpy as np
 import pandas as pd
 import pytest
-from fraud_ml.features import FEATURES, prepare_features
+from fraud_ml.features import LEGACY_FEATURES as FEATURES
+from fraud_ml.features import prepare_features
 from fraud_ml.pipeline import build_pipeline
 from fraud_ml.predictor import BaselinePredictor
 from threadpoolctl import threadpool_limits
