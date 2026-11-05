@@ -6,7 +6,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from ml.gate import compare
+from ml.gate import compare, initial
 
 
 def main() -> None:
@@ -47,17 +47,11 @@ def main() -> None:
                         "--csv", str(data / "fraudTest.csv"), "--output", str(baseline_file)],
                        check=True)
         baseline = json.loads(baseline_file.read_text(encoding="utf-8"))
-        result = compare(candidate, baseline, min_ap_gain=0,
-                         max_recall_loss=0.02, max_review_rate=max_review_rate)
+        result = compare(candidate, baseline, max_review_rate=max_review_rate)
         result["baseline_release_id"] = old_release
     else:
-        metrics = candidate["metrics"]
-        checks = {"initial_ap": metrics["pr_auc_average_precision"] >= 0.5,
-                  "initial_recall": metrics["recall_at_top1pct"] >= 0.5,
-                  "review_capacity": metrics["routing"]["review_rate"] <= max_review_rate}
-        result = {"passed": all(checks.values()), "checks": checks,
-                  "evaluation_dataset_sha256": candidate["evaluation_dataset_sha256"],
-                  "baseline_release_id": None}
+        result = initial(candidate, max_review_rate=max_review_rate)
+        result["baseline_release_id"] = None
     (output / "gate.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     if not result["passed"]:
         raise SystemExit("ML promotion gate failed")
