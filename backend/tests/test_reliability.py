@@ -14,6 +14,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 PAYLOAD = {"transaction_id": "tx", "trans_date_trans_time": "2020-06-22T12:00:00",
+           "account_token": "acct_test", "merchant_token": "merchant_test", "city_token": "city_test",
+           "gender": "F", "state": "CA", "job": "Engineer", "dob": "1980-01-02", "city_pop": 1000,
            "amt": 100, "category": "shopping_net", "lat": 10, "long": 106,
            "merch_lat": 11, "merch_long": 107}
 

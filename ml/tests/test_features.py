@@ -1,38 +1,106 @@
+import copy
+import json
+
+import numpy as np
 import pandas as pd
-from fraud_ml.features import features, payload
+import pytest
+from fraud_ml.features import (
+    FEATURES,
+    features,
+    load_rows,
+    online_features,
+    payload,
+    update_history,
+)
 
 
-def test_label_and_identity_do_not_change_features():
-    row = {
-        "trans_num": "one",
-        "trans_date_trans_time": "2020-06-22 01:00:00",
-        "amt": 100,
-        "category": "shopping_net",
-        "lat": 10,
-        "long": 106,
-        "merch_lat": 11,
-        "merch_long": 107,
-        "is_fraud": 1,
-        "cc_num": "secret",
+def transaction(**changes):
+    return {
+        "trans_num": "one", "trans_date_trans_time": "2020-06-22 01:00:00",
+        "amt": 100., "category": "shopping_net", "lat": 10., "long": 106.,
+        "merch_lat": 11., "merch_long": 107., "is_fraud": 1,
+        "account_token": "account-one", "merchant_token": "merchant-one",
+        "city_token": "city-one", "gender": "F", "state": "CA", "job": "Engineer",
+        "dob": "1980-01-01", "city_pop": 1000, **changes,
     }
-    original = features(pd.DataFrame([row]))
-    changed = features(pd.DataFrame([{**row, "is_fraud": 0, "cc_num": "other"}]))
-    pd.testing.assert_frame_equal(original, changed)
-    online = payload(row)
-    assert "is_fraud" not in online and "cc_num" not in online
-    pd.testing.assert_frame_equal(original, features(pd.DataFrame([online])))
 
 
-def test_no_future_rows_used():
-    row = {
-        "trans_date_trans_time": "2020-06-22 01:00:00",
-        "amt": 100,
-        "category": "shopping_net",
-        "lat": 10,
-        "long": 106,
-        "merch_lat": 11,
-        "merch_long": 107,
-    }
+def test_labels_and_raw_identifiers_never_become_features_or_wire_inputs():
+    row = transaction(cc_num="secret", first="secret", street="secret")
+    original = online_features(row)
+    changed = online_features({**row, "is_fraud": 0, "cc_num": "other", "trans_num": "other"})
+    assert original == changed
+    assert len(FEATURES) == 59 and set(original) == set(FEATURES)
+    assert not {"cc_num", "is_fraud", "account_token", "merchant_token", "city_token"} & set(original)
+    wire = payload(row)
+    assert not {"cc_num", "first", "street", "is_fraud", "trans_num"} & set(wire)
+    assert online_features(wire) == original
+    assert payload(row, namespace="other-run")["account_token"] != wire["account_token"]
+
+
+def test_history_uses_only_prior_values_and_does_not_mutate_input():
+    first = transaction(amt=10.)
+    h = update_history(None, first)
+    before = copy.deepcopy(h)
+    second = transaction(amt=1000., trans_date_trans_time="2020-06-22 02:00:00")
+    snapshot = online_features(second, h)
+    assert snapshot["amt_mean_card"] == 10.
+    assert snapshot["amt_max_card"] == 10.
+    assert snapshot["trans_num_per_card"] == 2
+    assert snapshot["merchant_first_use"] == 0
+    updated = update_history(h, second)
+    assert updated["amount"]["mean"] == 505.
+    assert h == before
+    assert json.loads(json.dumps(updated)) == updated
+
+
+def test_batch_and_online_features_match_across_accounts_and_restart():
+    rows = [transaction(), transaction(account_token="account-two", amt=20.),
+            transaction(trans_date_trans_time="2020-06-22 02:00:00", amt=5.),
+            transaction(trans_date_trans_time="2020-06-23 03:00:00", amt=200.,
+                        merchant_token="new-merchant", category="food_dining")]
+    frame = features(pd.DataFrame(rows))
+    histories = {}
+    for i, row in enumerate(rows):
+        account = row["account_token"]
+        h = json.loads(json.dumps(histories.get(account)))
+        expected = online_features(row, h)
+        assert frame.iloc[i].to_dict() == expected
+        histories[account] = update_history(h, row)
+    assert frame.iloc[-1].trans_today == 1
+    assert frame.iloc[-1].merchant_first_use == 1
+
+
+def test_future_rows_cannot_change_earlier_features():
+    row = transaction()
     alone = features(pd.DataFrame([row]))
-    combined = features(pd.DataFrame([row, {**row, "trans_date_trans_time": "2030-01-01"}]))
-    pd.testing.assert_frame_equal(alone, combined.iloc[:1])
+    future = transaction(trans_date_trans_time="2030-01-01", amt=1e9)
+    together = features(pd.DataFrame([row, future]))
+    pd.testing.assert_frame_equal(alone, together.iloc[:1])
+    assert alone.iloc[0].amt_zscore_category == 0.
+    assert np.isfinite(alone.select_dtypes(include="number")).all().all()
+
+
+@pytest.mark.parametrize("timestamp", ["2020-06-22 00:00:00", "2020-06-22 01:00:00"])
+def test_late_or_equal_account_timestamp_is_rejected(timestamp):
+    h = update_history(None, transaction())
+    row = transaction(trans_date_trans_time=timestamp)
+    with pytest.raises(ValueError, match="late"):
+        online_features(row, h)
+    with pytest.raises(ValueError, match="late"):
+        update_history(h, row)
+
+
+def test_csv_loader_drops_raw_identity_and_preserves_account_grouping(tmp_path):
+    row = transaction()
+    for name in ["account_token", "merchant_token", "city_token"]:
+        row.pop(name)
+    raw = {**row, "cc_num": "1234567890123456", "merchant": "shop", "city": "home"}
+    path = tmp_path / "transactions.csv"
+    pd.DataFrame([raw]).to_csv(path, index=False)
+    loaded = load_rows(path)
+    assert not {"cc_num", "merchant", "city"} & set(loaded.columns)
+    assert loaded.iloc[0].account_token.startswith("tok-")
+    assert len(loaded.iloc[0].account_token) == 68
+    assert payload(loaded.iloc[0])["account_token"] != raw["cc_num"]
+    json.dumps(payload(loaded.iloc[0]))

@@ -9,7 +9,7 @@ from app.copilot.models import BriefJob
 from app.core.config import settings
 from app.core.db import Inbox, Outbox
 from app.ingestion.models import Transaction
-from app.scoring.models import ScoringResult
+from app.scoring.models import FeatureHistory, ScoringResult
 from sqlalchemy import MetaData, create_engine, pool, text
 from sqlalchemy.engine import Connection, make_url
 
@@ -19,7 +19,7 @@ external = config.attributes.get("connection")
 dialect = external.dialect.name if external is not None else make_url(url).get_backend_name()
 MODELS = {
     "ingestion": [Transaction],
-    "scoring": [ScoringResult],
+    "scoring": [ScoringResult, FeatureHistory],
     "cases": [Case, Audit, User, Session, LoginAttempt],
     "copilot": [BriefJob],
 }

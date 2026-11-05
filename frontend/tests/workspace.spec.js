@@ -42,6 +42,30 @@ test("risk lead opens simulator and sends configured demo transactions", async (
   await expect(page.locator(".simulation-results article")).toHaveCount(2);
   expect(submitted).toHaveLength(2);
   expect(submitted.every((item) => item.amt === 950 && item.category === "shopping_net")).toBe(true);
+  for (const item of submitted) {
+    expect(item).toMatchObject({
+      merchant_token: "web-merchant-demo", city_token: "web-city-demo",
+      gender: "F", state: "CA", job: "Engineer", dob: "1985-06-15", city_pop: 100000,
+      lat: 10, long: 106, merch_lat: 11, merch_long: 107,
+    });
+    expect(item.account_token).toMatch(/^web-account-/);
+    expect(item).not.toHaveProperty("cc_num");
+  }
+  expect(submitted[0].account_token).toBe(submitted[1].account_token);
+  expect(Date.parse(submitted[1].trans_date_trans_time)).toBeGreaterThan(
+    Date.parse(submitted[0].trans_date_trans_time),
+  );
+  await expect(page.getByRole("button", { name: /Bắt đầu mô phỏng/ })).toBeEnabled();
+  // Repeat unchanged form values: a fresh account must not reuse the old history.
+  await page.getByRole("button", { name: /Bắt đầu mô phỏng/ }).click();
+  await expect(page.locator(".simulation-results article")).toHaveCount(2);
+  expect(submitted).toHaveLength(4);
+  expect(submitted[2].account_token).not.toBe(submitted[0].account_token);
+  expect(submitted[2].account_token).toBe(submitted[3].account_token);
+  expect(Date.parse(submitted[3].trans_date_trans_time)).toBeGreaterThan(
+    Date.parse(submitted[2].trans_date_trans_time),
+  );
+  expect(new Set(submitted.map((item) => item.transaction_id)).size).toBe(4);
   await page.getByRole("button", { name: "Hàng đợi điều tra" }).click();
   await expect(page.getByRole("heading", { name: "Hàng đợi điều tra." })).toBeVisible();
 });
@@ -87,6 +111,14 @@ test("analyst session survives reload, reads a transaction and performs audited 
     headers: lead,
     data: {
       transaction_id: id,
+      account_token: `browser-account-${id}`,
+      merchant_token: "browser-merchant",
+      city_token: "browser-city",
+      gender: "F",
+      state: "CA",
+      job: "Engineer",
+      dob: "1985-06-15",
+      city_pop: 100000,
       trans_date_trans_time: "2020-06-22T02:00:00",
       amt: 950,
       category: "shopping_net",

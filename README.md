@@ -59,6 +59,18 @@ ID trùng nhưng payload khác trả 409. Label hoặc dữ liệu sai trả 422
 GET /transactions/{id} đọc trạng thái chiếu từ sự kiện, có eventual consistency.
 Low không mở case; medium/high mở case review; unscored vào luồng ngoại lệ.
 
+Payload phải có `account_token` (bí danh, không gửi `cc_num`), `merchant_token`,
+`city_token` (bí danh), `gender` (`M`/`F`), `state`, `job`, `dob` (ngày ISO),
+`city_pop` (số nguyên không âm), cùng `transaction_id`, `trans_date_trans_time`,
+`amt`, `category`, `lat`, `long`, `merch_lat`, `merch_long`.
+Xem payload mẫu và quy tắc thời gian tại [hợp đồng](contracts/README.md).
+Scoring lưu lịch sử theo account, sắp theo khóa `(trans_date_trans_time, transaction_id)`:
+so thời gian trước, ID theo thứ tự từ điển khi trùng thời gian. Cùng thời gian nhưng
+ID lớn hơn được chấm; khóa nhỏ hơn hoặc bằng mốc đã lưu thành `unscored` để xử lý
+ngoại lệ, không gán Low và không sửa lịch sử. `transaction_id` chỉ dùng xác định
+thứ tự/chống trùng, không bao giờ làm đầu vào đặc trưng ML.
+Retry đúng ID/payload vẫn giữ kết quả cũ.
+
 Cases có claim/note/request_info/escalate/close; action cần expected_version và
 lý do. Close cần outcome, case escalated chỉ Lead đóng. Brief không sửa score,
 không đóng case và không tự xác nhận gian lận. Mọi quyết định có audit.
@@ -70,15 +82,22 @@ Mật khẩu lưu salted PBKDF2; cookie HttpOnly tám giờ có CSRF/origin chec
 rồi chạy docker compose run --rm setup để thu hồi phiên cũ và cập nhật account.
 API keys dành cho automation.
 
-ML dùng amount/category/giờ giao dịch; model/ngưỡng chọn trên validation, artifact
-có checksum. Xem [đánh giá ML](docs/ml-evaluation.md).
+Thay đổi mã nguồn chuyển sang một CatBoost với 59 đặc trưng nhân quả, chia toàn bộ
+nguồn train theo thời gian 80/20 train/validation và đánh giá trên toàn bộ test.
+Đặc trưng lịch sử chỉ dùng giao dịch trước đó; ngưỡng chọn trên validation,
+artifact có checksum. `has_history` thay đặc trưng `zip` của model công khai;
+API không cần mã bưu chính. Bản causal full-data đã đo AP 0,9365 và Recall@Top1%
+0,9702 trên 555.719 dòng test; xem [đánh giá ML](docs/ml-evaluation.md).
+Thay đổi chưa được push/deploy. Các bảng lịch sử giữ nguyên số đo
+lịch sử theo protocol/artifact được ghi trong tài liệu đó.
 OpenAI dùng `gpt-4o-mini` để soạn Brief và `text-embedding-3-small` 768 chiều để tìm playbook;
 playbook ở knowledge/playbook/. Brief giữ snapshot/prompt/citations/versions.
 Provider lỗi chỉ ảnh hưởng brief, không cản scoring/analyst.
 
 ## Migration và kiểm tra
 
-Alembic 0001–0005 tạo trực tiếp bốn schema và các bảng theo service. Migration
+Alembic 0001–0006 tạo trực tiếp bốn schema, các bảng theo service và lịch sử account
+trong schema Scoring. Migration
 chỉ chạy trong setup; quyền admin/migration không cấp cho runtime.
 Xem [migration](docs/migrations.md), [vận hành](docs/operations.md),
 [hợp đồng sự kiện](contracts/README.md) và [CI/CD GCP](docs/cicd-gcp.md).

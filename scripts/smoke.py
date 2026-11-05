@@ -14,12 +14,18 @@ def main():
     key = os.getenv("INGEST_API_KEY") or env.get("INGEST_API_KEY")
     if not key:
         raise RuntimeError("INGEST_API_KEY is required for smoke testing")
+    run_id = uuid4().hex
     with httpx.Client(base_url=os.getenv("SMOKE_BASE_URL", "http://localhost:8000"),
                       timeout=10, headers={"Authorization": f"Bearer {key}"}) as client:
-        payload = {"transaction_id": f"smoke-{uuid4().hex}",
+        payload = {"transaction_id": f"smoke-{run_id}",
                    "trans_date_trans_time": "2020-06-22T02:00:00", "amt": 950,
                    "category": "shopping_net", "lat": 10, "long": 106,
-                   "merch_lat": 11, "merch_long": 107}
+                   "merch_lat": 11, "merch_long": 107,
+                   "account_token": f"smoke-account-{run_id}",
+                   "merchant_token": f"smoke-merchant-{run_id}",
+                   "city_token": f"smoke-city-{run_id}",
+                   "gender": "F", "state": "CA", "job": "Engineer",
+                   "dob": "1985-06-15", "city_pop": 100000}
         response = client.post("/transactions", json=payload)
         assert response.status_code == 202, response.status_code
         assert client.post("/transactions", json=payload).status_code == 202

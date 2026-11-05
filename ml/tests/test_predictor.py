@@ -1,7 +1,7 @@
 import joblib
 import numpy as np
 import pytest
-from fraud_ml.features import FEATURE_VERSION
+from fraud_ml.features import LEGACY_VERSION
 from fraud_ml.predictor import Predictor
 
 
@@ -22,7 +22,7 @@ def test_model_inputs_and_score_snapshot(tmp_path, score):
     path = tmp_path / "model.joblib"
     joblib.dump({
         "pipeline": FixedPipeline(score),
-        "feature_version": FEATURE_VERSION,
+        "feature_version": LEGACY_VERSION,
         "model_version": "baseline-test",
         "routing_version": "validation-test",
         "thresholds": [0.2, 0.8],

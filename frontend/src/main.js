@@ -245,6 +245,10 @@ async function runSimulation(event) {
   sim.running = true;
   simulator();
   const started = performance.now();
+  // A repeated demo starts a fresh history; transactions within it share an account.
+  const accountToken = `web-account-${crypto.randomUUID()}`;
+  // Use UTC arithmetic only to preserve the form's naive source-local components.
+  const sourceTime = Date.parse(`${config.time}Z`);
   for (let index = 0; index < config.count; index++) {
     const delay = started + (index * 1000) / config.rate - performance.now();
     if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
@@ -254,7 +258,18 @@ async function runSimulation(event) {
         method: "POST",
         body: JSON.stringify({
           transaction_id: id,
-          trans_date_trans_time: config.time,
+          // Keep source-local wall time, advancing by one second per transaction.
+          trans_date_trans_time: new Date(
+            sourceTime + index * 1000,
+          ).toISOString().slice(0, 19),
+          account_token: accountToken,
+          merchant_token: "web-merchant-demo",
+          city_token: "web-city-demo",
+          gender: "F",
+          state: "CA",
+          job: "Engineer",
+          dob: "1985-06-15",
+          city_pop: 100000,
           amt: config.amt,
           category: config.category,
           lat: 10,

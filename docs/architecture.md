@@ -139,6 +139,18 @@ Hàng đợi scoring không xếp ưu tiên theo mức High trước khi có sco
 
 Mỗi scoring worker nạp artifact tin cậy khi khởi động, kiểm tra phiên bản đặc trưng và cấu hình ngưỡng rồi nhận công việc từ broker. Worker dùng package fraud_ml chung cho biến đổi đặc trưng và inference. Kết quả gồm score, mức Low/Medium/High, feature snapshot, phiên bản model, phiên bản ngưỡng và thời gian xử lý. Những metadata này phải đi theo kết quả để việc thay model không làm mất khả năng giải thích lần chấm điểm cũ.
 
+Thay đổi code dùng một CatBoost với 59 đặc trưng nhân quả. Training dùng toàn bộ
+nguồn train, chia theo thời gian 80/20 train/validation, và toàn bộ test để báo cáo;
+ngưỡng chọn trên validation. Đây không phải xác nhận triển khai hay kết quả đo mới;
+các bảng đánh giá cũ giữ nguyên phạm vi protocol/artifact của lần đo đó.
+Context bắt buộc được ghi trong [hợp đồng](../contracts/README.md#required-transaction-context).
+Scoring sở hữu lịch sử bền vững theo account pseudonym, chỉ dùng giao dịch đứng
+trước khóa `(trans_date_trans_time, transaction_id)` hiện tại. So thời gian trước,
+rồi ID theo thứ tự từ điển để xử lý các giao dịch trùng thời gian trong dataset.
+Cùng thời gian với ID lớn hơn mốc account được chấm; khóa nhỏ hơn hoặc bằng mốc
+thành `unscored` để review ngoại lệ, không Low và không cập nhật lịch sử.
+`transaction_id` chỉ dùng xác định thứ tự/chống trùng, không bao giờ là đầu vào ML.
+
 Worker ghi kết quả và sự kiện hoàn tất vào outbox của kho scoring trong cùng transaction, sau đó mới xác nhận thông điệp đầu vào. Consumer xử lý chống trùng để một lần giao lại không tạo thêm kết quả nghiệp vụ hoặc nhiều hồ sơ.
 
 Giao dịch không đủ dữ liệu hoặc inference thất bại được ghi invalid hoặc unscored theo loại lỗi và được chuyển sang xử lý ngoại lệ. Không gán Low Risk để làm sạch hàng đợi. Nếu lỗi có thể khắc phục, hệ thống thử lại có giới hạn; nếu artifact lỗi trên nhiều worker, cần dừng nhận việc ở nhóm phiên bản đó và cảnh báo thay vì liên tục tạo cùng một thất bại.
@@ -199,11 +211,18 @@ Chi phí này được chấp nhận vì yêu cầu thiết kế là có sẵn c
 
 ## 8. Điều kiện để mở rộng mà giữ nguyên kiến trúc
 
-Điều kiện đầu tiên là các giao dịch scoring độc lập hoặc có quy tắc quản lý trạng thái rõ ràng. Với ba đặc trưng hiện tại, mỗi giao dịch có thể tính riêng. Nếu bổ sung lịch sử tài khoản, ngay từ hợp đồng cần có account token, thời gian sự kiện và policy cho dữ liệu đến muộn; công việc được phân vùng theo tài khoản và có cơ chế đồng bộ. Không giả định nhiều consumer tự giữ được thứ tự hoàn tất chỉ vì broker giữ thứ tự đầu vào.
+Điều kiện đầu tiên là quản lý trạng thái lịch sử theo account. Hợp đồng yêu cầu
+account token và thời gian nguồn; scoring lưu lịch sử bền vững, đồng bộ cập nhật
+theo account và chuyển khóa `(trans_date_trans_time, transaction_id)` nhỏ hơn hoặc
+bằng mốc đã lưu sang unscored. Cùng thời gian với ID lớn hơn theo thứ tự từ điển
+được chấm; ID chỉ phân định thứ tự/chống trùng, không là đặc trưng ML.
+Khi mở rộng worker, công việc cần phân vùng theo tài khoản cùng cơ chế đồng bộ.
+Không giả định nhiều consumer tự giữ được thứ tự hoàn tất chỉ vì broker giữ thứ tự đầu vào.
 
 Điều kiện thứ hai là quản lý tải. Hàng đợi chỉ đệm biến động ngắn; nếu tốc độ đến vượt năng lực xử lý kéo dài thì backlog tăng, nên phải giới hạn tiếp nhận trước khi hết tài nguyên.
 
-Điều kiện thứ ba là lớp dữ liệu có đủ tài nguyên khi tải tăng. Nếu bổ sung feature lịch sử, cần phân vùng theo account. Độ bền còn phụ thuộc replication, backup và phục hồi của broker và database.
+Điều kiện thứ ba là lớp dữ liệu có đủ tài nguyên khi tải tăng. Đặc trưng lịch sử
+cần phân vùng theo account. Độ bền còn phụ thuộc replication, backup và phục hồi của broker và database.
 
 Điều kiện thứ tư là năng lực review. Nhiều worker chỉ làm score xuất hiện nhanh hơn; số analyst không tăng theo số máy. Theo dõi số case mới, tuổi case, lượng tồn và Precision/Recall của tập cần review. Mọi thay đổi ngưỡng dựa trên validation và đánh giá workload, được phê duyệt và có phiên bản; không tự thay đổi theo hidden test hoặc hạ số cảnh báo để che quá tải.
 
