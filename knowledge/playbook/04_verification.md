@@ -1,6 +1,6 @@
 # Xác minh và phân loại bằng chứng
 
-Phiên bản demo-v1. Tài liệu tự soạn. Quy trình này chỉ tạo checklist điều tra;
+Phiên bản demo-v3. Tài liệu tự soạn. Quy trình này chỉ tạo checklist điều tra;
 FraudTriage không liên hệ khách hàng hoặc tác động lên thanh toán thực tế.
 
 ## Phân biệt tín hiệu với bằng chứng
@@ -46,3 +46,52 @@ LLM không được khóa tài khoản, chặn giao dịch, hoàn tiền, sửa 
 ra thẩm quyền ngoài hệ thống. Khi analyst ghi nhận kết quả, cần lý do và audit;
 nếu thiếu bằng chứng thì chọn kết quả phản ánh giới hạn đó theo workflow. Không
 biến một yêu cầu chuyển cấp thành quyết định đã được lead chấp thuận.
+
+## Lập yêu cầu xác minh số tiền và chứng từ
+
+Với nhóm số tiền, checklist cần nêu rõ đối chiếu transaction.amt với chứng từ
+nguồn và thống kê lịch sử nào đang có. Yêu cầu làm rõ đơn vị tiền nếu chưa có;
+không tự quy đổi hoặc gán loại tiền. Nếu phát hiện chênh lệch, ghi cả hai nguồn
+và câu hỏi cần giải quyết. Tiêu chí hoàn tất bước đối chiếu là có nguồn, nội
+dung đã kiểm tra và kết quả phù hợp hoặc sai khác; không phải việc cờ feature
+đã bật. Khi chưa có chứng từ, viết bước yêu cầu bổ sung thay vì nói đã xác minh.
+
+## Lập yêu cầu đối soát giao dịch liên tiếp
+
+Với nhóm tần suất, đề xuất đối chiếu các giao dịch nguồn cùng tài khoản qua
+cơ chế có quyền truy cập, mã tham chiếu và trạng thái xử lý. Mục đích là phân
+biệt các lần mua riêng biệt, retry kỹ thuật và ghi nhận trùng nghiệp vụ. Nếu
+chỉ có trans_today hoặc khoảng thời gian tổng hợp, nêu rõ chưa có bản ghi chi
+tiết. Kết quả bước này cần ghi những giao dịch nào được xác minh là riêng biệt
+và điểm nào còn chưa rõ. Không đề xuất hoàn tiền, hủy hoặc chặn thanh toán;
+đó không phải quyền thực thi của hệ thống mô phỏng.
+
+## Lập yêu cầu xác minh thời điểm và vị trí
+
+Với nhóm thời điểm hoặc địa lý, yêu cầu đối chiếu timestamp nguồn, quy ước
+múi giờ và ý nghĩa tọa độ được cung cấp. Dữ liệu merchant có thể chỉ là tọa
+độ đăng ký trong nguồn; không mặc định đó là nơi chủ thẻ có mặt. Nếu kiểm tra
+giao dịch trực tuyến là cần thiết, đặt thành câu hỏi yêu cầu bổ sung phương
+thức thực hiện; category không tự xác nhận thiết bị hay cách xác thực. Khi
+nguồn chưa làm rõ, giữ mô tả ở mức khoảng cách hoặc thời điểm cần xem xét,
+không nói có hành trình bất khả thi hay giao dịch xuyên biên giới đã xác nhận.
+
+## Lập yêu cầu xác minh merchant và danh mục
+
+Với nhóm merchant hoặc danh mục, đối chiếu thông tin merchant và chứng từ qua
+nguồn được phép, kiểm tra có khác cách mã hóa hay cách phân loại không. Không
+yêu cầu LLM suy ra tên merchant từ token, category hoặc vị trí. Một merchant
+chưa xuất hiện trong lịch sử hệ thống có thể là lựa chọn mua hàng hợp lệ;
+điều này chỉ định hướng yêu cầu xác minh. Ghi nhận kết quả đối chiếu và thông
+tin còn thiếu, không tự gán merchant vào nhóm lừa đảo hoặc suy ra khách hàng
+đã bị phishing khi không có thông tin xác thực tương ứng.
+
+## Đánh giá phản hồi và thông tin mâu thuẫn
+
+Một phản hồi xác nhận hoặc phủ nhận giao dịch cần được chuyên viên ghi nguồn,
+thời điểm và phạm vi kiểm chứng qua kênh được phép. Không coi bất kỳ văn bản
+nào có chữ xác nhận là bằng chứng đã được thẩm định. Khi phản hồi mâu thuẫn
+với chứng từ, giữ cả hai và chỉ rõ câu hỏi chưa giải quyết. Nếu cần lead đánh
+giá, đề xuất chuyển cấp với lý do cụ thể. Không để mức risk quyết định nguồn
+nào đáng tin hơn. Nếu phản hồi chưa có trong evidence, LLM chỉ được đề xuất
+thu thập và phải giữ giới hạn chưa xác minh trong brief.

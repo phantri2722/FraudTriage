@@ -114,9 +114,17 @@ services:
       SERVICE: copilot
       DATABASE_URL: postgresql+psycopg://ft_copilot:${COPILOT_DB_PASSWORD}@postgres/fraudtriage
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
-      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
-      PLAYBOOK_VERSION: ${PLAYBOOK_VERSION:-demo-v1}
+      GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:-fraudtriage}
+      GOOGLE_CLOUD_LOCATION: ${GOOGLE_CLOUD_LOCATION:-global}
+      VERTEX_AUTH_MODE: adc
+      LLM_MODEL: ${LLM_MODEL:-gemini-3.5-flash-lite}
+      RAG_RERANK: ${RAG_RERANK:-true}
+      RAG_BM25_K1: ${RAG_BM25_K1:-1.2}
+      RAG_BM25_B: ${RAG_BM25_B:-0.75}
+      RAG_BM25_WEIGHT: ${RAG_BM25_WEIGHT:-0.2}
+      RAG_VECTOR_WEIGHT: ${RAG_VECTOR_WEIGHT:-0.8}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-gemini-embedding-2}
+      PLAYBOOK_VERSION: ${PLAYBOOK_VERSION:-demo-v3}
 
   copilot-worker:
     <<: *app

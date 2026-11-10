@@ -36,7 +36,11 @@ rollback() {
     done
     if [[ -f .release.env ]]; then
         local services=(postgres rabbitmq setup ingestion-api scoring-worker case-service dashboard caddy)
-        if grep -Eq '^OPENAI_API_KEY=.+$' .provider.env; then
+        if grep -Eq '^LLM_MODEL=gemini-' .release.env; then
+            services+=(indexer copilot-worker)
+        elif grep -Eq '^OPENAI_API_KEY=.+$' .provider.env; then
+            # Legacy image rollback keeps its original OpenAI provider configuration.
+            printf '\nLLM_MODEL=gpt-4o-mini\nEMBEDDING_MODEL=text-embedding-3-small\nPLAYBOOK_VERSION=demo-v1\n' >> .release.env
             services+=(indexer copilot-worker)
         else
             docker compose --env-file .env --env-file .provider.env --env-file .release.env \
@@ -60,7 +64,7 @@ proxy_secret="$(curl -fsS -H "Authorization: Bearer $token" \
 [[ "$proxy_secret" =~ ^[0-9a-f]{64}$ ]] || { echo 'Invalid Hosting proxy token' >&2; exit 1; }
 printf '%s' "$token" | docker login -u oauth2accesstoken --password-stdin \
     asia-southeast1-docker.pkg.dev >/dev/null
-python3 deploy/sync_openai_key.py
+# Vertex AI uses the VM service account; no provider API key is loaded.
 download() {
     local object="$1" destination="$2"
     curl -fsS -H "Authorization: Bearer $token" \
@@ -74,6 +78,12 @@ actual="$(sha256sum artifacts/model.joblib.next | cut -d ' ' -f1)"
 mv artifacts/model.joblib.next artifacts/model.joblib
 mv artifacts/model.joblib.sha256.next artifacts/model.joblib.sha256
 cat > .release.env <<EOF
+GOOGLE_CLOUD_PROJECT=fraudtriage
+GOOGLE_CLOUD_LOCATION=global
+VERTEX_ENABLED=true
+LLM_MODEL=gemini-3.5-flash-lite
+EMBEDDING_MODEL=gemini-embedding-2
+PLAYBOOK_VERSION=demo-v3
 APP_IMAGE=$app_image
 DASHBOARD_IMAGE=$dashboard_image
 PUBLIC_HOSTNAME=$hostname
@@ -83,7 +93,7 @@ chmod 600 .release.env
 compose=(docker compose --env-file .env --env-file .provider.env --env-file .release.env \
     -f compose.yaml -f deploy/compose.gcp.yaml)
 services=(postgres rabbitmq setup ingestion-api scoring-worker case-service dashboard caddy)
-if grep -Eq '^OPENAI_API_KEY=.+$' .provider.env; then
+if [[ "${VERTEX_ENABLED:-true}" == "true" ]]; then
     services+=(indexer copilot-worker)
 else
     "${compose[@]}" stop copilot-worker || true
@@ -92,7 +102,7 @@ fi
 "${compose[@]}" up -d --no-build --wait "${services[@]}"
 smoke_output="$("${compose[@]}" exec -T ingestion-api python scripts/smoke.py)"
 printf '%s\n' "$smoke_output"
-if grep -Eq '^OPENAI_API_KEY=.+$' .provider.env; then
+if [[ "${VERTEX_ENABLED:-true}" == "true" ]]; then
     smoke_id="$(printf '%s' "$smoke_output" | python3 -c 'import json,sys; print(json.load(sys.stdin)["transaction_id"])')"
     "${compose[@]}" exec -T -e COPILOT_CASE_ID="$smoke_id" \
         -e COPILOT_CASE_URL=http://case-service:8000 \

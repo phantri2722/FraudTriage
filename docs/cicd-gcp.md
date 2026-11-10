@@ -58,13 +58,14 @@ hiện hành cho pipeline này. Hiện chưa đăng ký artifact vào Vertex AI 
 ## Quy tắc vận hành
 
 Runtime `.env` được tạo một lần trên VM với mật khẩu ngẫu nhiên, không in ra CI và không
-commit. Đọc mật khẩu ban đầu chỉ qua phiên SSH quản trị vào VM. Copilot dùng OpenAI
-`gpt-4o-mini` và `text-embedding-3-small`, chỉ bật khi secret
-`fraudtriage-openai-api-key` đã có phiên bản trong Secret Manager. Không in khóa vào log,
-chat hoặc repository. VM chỉ được đọc secret này, lưu tạm trong `.provider.env` quyền
-đọc của root. Mỗi release nạp phiên bản secret mới nhất, chạy indexer và kiểm tra một
-Case Brief thật sau smoke test. Để đổi khóa, thêm phiên bản secret rồi chạy lại
-`release.yml` trên `main`. Dashboard dùng HTTPS với hostname tạm
+commit. Đọc mật khẩu ban đầu chỉ qua phiên SSH quản trị vào VM. Copilot dùng Vertex AI
+`gemini-3.5-flash-lite` và `gemini-embedding-2`, OAuth bằng service account gắn VM,
+project `fraudtriage`, endpoint `global`; không cần Gemini API key. Service account
+runtime cần quyền gọi Vertex AI, ví dụ `roles/aiplatform.user`, API aiplatform được
+bật và scope cloud-platform. Mỗi release chạy indexer và kiểm tra một Case Brief thật
+sau smoke test. Release ghi rõ model và playbook version để cấu hình cũ không ghi đè.
+Giám khảo Ragas offline dùng `gemini-3.1-pro-preview`; xem
+[cấu hình và đánh giá RAG](rag-evaluation.md). Dashboard dùng HTTPS với hostname tạm
 `fraudtriage.34.124.164.201.sslip.io`. Khi có tên miền riêng, đổi `PUBLIC_HOSTNAME` và DNS.
 
 Nếu deploy lỗi, script VM khôi phục image và model trước đó khi chúng tồn tại. Migration
@@ -92,10 +93,10 @@ Tất cả điều kiện áp dụng phải đạt thì `gate.json` mới có `p
 | Recall@Top1% tối thiểu | ≥ 85% fraud được tìm thấy trong nhóm 1% giao dịch có score cao nhất | Mọi candidate |
 | Recall tại ngưỡng review | ≥ 95% fraud được đưa vào tập Medium + High | Mọi candidate |
 | Tỷ lệ review | ≤ `ML_MAX_REVIEW_RATE`, hiện là 5% tổng số giao dịch | Mọi candidate |
-| PR-AUC so với champion | Không giảm; dung sai số học 1e-12 | Khi có champion |
-| Recall@Top1% so với champion | Giảm tối đa 2 điểm phần trăm | Khi có champion |
-| Recall review so với champion | Giảm tối đa 1 điểm phần trăm | Khi có champion |
-| False positives trên 1.000 giao dịch | Không vượt quá 110% giá trị của champion | Khi có champion |
+| PR-AUC so với champion | Không giảm | Khi có champion |
+| Recall@Top1% so với champion | Giảm tối đa 2% | Khi có champion |
+| Recall review so với champion | Giảm tối đa 1% | Khi có champion |
+| False positives tb trên 1.000 giao dịch | Không vượt quá 110% giá trị của champion | Khi có champion |
 
 Ví dụ: champion có Recall@Top1% là 90% thì candidate phải đạt ít nhất 88%,
 đồng thời vẫn phải đạt sàn 85%. Champion có 40 cảnh báo sai trên 1.000 giao dịch

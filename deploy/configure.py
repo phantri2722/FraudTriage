@@ -1,4 +1,4 @@
-"""Generate local credentials without overwriting an existing OpenAI key."""
+"""Generate local credentials without overwriting existing provider credentials."""
 
 import re
 import secrets
@@ -25,13 +25,14 @@ def main():
         "ANALYST_PASSWORD": "Analyst@123",
         "LEAD_PASSWORD": "Lead@123",
         "INTERNAL_API_KEY": secrets.token_hex(24),
-        "LLM_MODEL": "gpt-4o-mini",
-        "EMBEDDING_MODEL": "text-embedding-3-small",
-        "PLAYBOOK_VERSION": "demo-v1",
+        "LLM_MODEL": "gemini-3.5-flash-lite",
+        "EMBEDDING_MODEL": "gemini-embedding-2",
+        "RAGAS_JUDGE_MODEL": "gemini-3.1-pro-preview",
+        "GOOGLE_CLOUD_PROJECT": "fraudtriage",
+        "GOOGLE_CLOUD_LOCATION": "global",
+        "VERTEX_AUTH_MODE": "adc",
+        "PLAYBOOK_VERSION": "demo-v3",
     }
-    content = re.sub(r"(?m)^LLM_MODEL=gemini-3\.5-flash-lite$", "LLM_MODEL=gpt-4o-mini", content)
-    content = re.sub(r"(?m)^EMBEDDING_MODEL=gemini-embedding-001$",
-                     "EMBEDDING_MODEL=text-embedding-3-small", content)
     for key, value in defaults.items():
         if not re.search(rf"^{key}=.+", content, re.MULTILINE):
             content += f"\n{key}={value}"
@@ -40,7 +41,7 @@ def main():
     secret_dir.mkdir(exist_ok=True)
     token = dotenv_values(stream=StringIO(content))["INTERNAL_API_KEY"]
     (secret_dir / "prometheus-token").write_text(token, encoding="utf-8")
-    print("Local .env configured; existing OpenAI credential preserved.")
+    print("Local .env configured; existing provider credentials preserved.")
 
 
 if __name__ == "__main__":

@@ -70,12 +70,12 @@ def test_completed_brief_is_atomic_and_idempotent(tmp_path, monkeypatch):
     factory = sessionmaker(engine, expire_on_commit=False)
     with factory.begin() as session:
         session.add(Case(id="tx", data={"brief_status": "pending"}))
-    monkeypatch.setattr(service, "retrieve", lambda s, q: ("index-version", DOCS))
+    monkeypatch.setattr(service, "retrieve", lambda s, q, limit=6: ("index-version", DOCS))
     calls = []
 
     def provider(model, instructions, prompt, schema):
         calls.append(prompt)
-        assert model == "gpt-4o-mini"
+        assert model == "gemini-3.5-flash-lite"
         assert "transaction_id" not in prompt
         assert schema["required"] == ["summary", "observations", "checklist", "limitations"]
         assert schema["properties"]["checklist"]["items"]["properties"]["chunk_ids"][
@@ -94,6 +94,17 @@ def test_completed_brief_is_atomic_and_idempotent(tmp_path, monkeypatch):
         assert session.get(Case, "tx").data["brief_status"] == "pending"
         assert session.get(Inbox, event.event_id) is not None
         assert json.loads(result["prompt"])["DOCUMENTS"] == DOCS
+        from evaluation.inputs import generation_sample
+
+        sample = generation_sample({"evidence": EVIDENCE, "brief": result})
+        task = json.loads(sample["user_input"])
+        assert task["SYSTEM"] == service.SYSTEM
+        assert task["EVIDENCE"] == json.loads(calls[0])["EVIDENCE"]
+        assert task["TOPIC_QUERIES"] == [{key: item[key] for key in (
+            "topic", "query", "evidence_paths")} for item in json.loads(calls[0])[
+                "RETRIEVAL_PLAN"]["queries"]]
+        assert sample["response"] == valid_brief().model_dump_json()
+        assert sample["retrieved_contexts"] == [DOCS[0]["content"]]
     assert len(calls) == 1
 
 
@@ -101,7 +112,7 @@ def test_invalid_first_draft_is_regenerated(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'retry-draft.db'}")
     Base.metadata.create_all(engine)
     factory = sessionmaker(engine, expire_on_commit=False)
-    monkeypatch.setattr(service, "retrieve", lambda s, q: ("index", DOCS))
+    monkeypatch.setattr(service, "retrieve", lambda s, q, limit=6: ("index", DOCS))
     calls = []
 
     def provider(model, instructions, prompt, schema):
@@ -142,13 +153,52 @@ def test_failed_brief_can_be_requeued_with_original_evidence(tmp_path):
     assert retry(factory, 10) == 0
 
 
+def test_semantic_failure_regenerates_with_specific_feedback(tmp_path, monkeypatch):
+    from app.copilot.topics import SUPPORTED_FEATURE_VERSION
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'grounding.db'}")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(engine, expire_on_commit=False)
+    evidence = {**EVIDENCE, "feature_version": SUPPORTED_FEATURE_VERSION,
+                "features": {"has_history": 1, "merchant_first_use": 1,
+                             "category_first_use": 0, "category_switch": 1}}
+    calls = []
+
+    def provider(model, instructions, prompt, schema):
+        calls.append(instructions)
+        assert set(json.loads(prompt)) == {"EVIDENCE", "DOCUMENTS", "RETRIEVAL_PLAN"}
+        result = valid_brief()
+        if len(calls) == 1:
+            result.summary = "Danh mục lần đầu xuất hiện cần xem xét."
+        return result.model_dump_json(), {}
+
+    monkeypatch.setattr(service, "generate", provider)
+    event = Event(event_type="brief.requested", transaction_id="tx", correlation_id="corr",
+                  payload={"evidence": evidence})
+    with factory.begin() as session:
+        service.event_handler(session, event, context_provider=lambda s, e: (
+            "index", DOCS, {"queries": [{"topic": "merchant_category"}]}))
+    with factory() as session:
+        data = session.get(BriefJob, event.event_id).data
+    assert len(calls) == 2
+    assert "category_switch khác category_first_use" in calls[1]
+    assert data["generation_validation_failures"] == [
+        {"attempt": 1, "code": "category_first_use_contradiction"}]
+
+
+def test_exact_source_amount_is_allowed_in_factual_text():
+    brief = valid_brief()
+    brief.summary = "Số tiền nguồn là 950; cần đối chiếu chứng từ."
+    service.validate_brief(brief, EVIDENCE, DOCS)
+
+
 def test_provider_failure_does_not_commit_success(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'failed.db'}")
     Base.metadata.create_all(engine)
     factory = sessionmaker(engine, expire_on_commit=False)
     with factory.begin() as session:
         session.add(Case(id="tx", data={"brief_status": "pending"}))
-    monkeypatch.setattr(service, "retrieve", lambda s, q: ("index", DOCS))
+    monkeypatch.setattr(service, "retrieve", lambda s, q, limit=6: ("index", DOCS))
 
     def broken(*args):
         raise TimeoutError("Injected provider failure")
