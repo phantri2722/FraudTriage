@@ -87,3 +87,28 @@ def test_dispatch_matches_model_family_without_silent_fallback(monkeypatch):
     monkeypatch.setattr(gemini_provider, "generate", lambda *args: "gemini-generation")
     assert provider.embed(["text"]) == "gemini-embedding"
     assert provider.generate("gemini-3.5-flash-lite", "", "", {}) == "gemini-generation"
+
+
+@pytest.mark.parametrize("status", [200, 403])
+def test_api_key_uses_gemini_endpoint_without_oauth_or_fallback(monkeypatch, status):
+    monkeypatch.setattr(gemini_provider, "settings", lambda: Settings(
+        _env_file=None, gemini_api_key="test-secret-key"))
+    monkeypatch.setattr(gemini_provider, "credentials", lambda: pytest.fail("OAuth called"))
+    calls = []
+
+    def post(url, **kwargs):
+        calls.append(url)
+        assert url == ("https://generativelanguage.googleapis.com/v1beta/models/"
+                       "gemini-3.8-flash:generateContent")
+        assert kwargs["headers"] == {"x-goog-api-key": "test-secret-key"}
+        return httpx.Response(status, json={"result": "ok", "error": "test-secret-key"})
+
+    monkeypatch.setattr(gemini_provider.httpx, "post", post)
+    if status == 200:
+        assert gemini_provider._post("gemini-3.8-flash", "generateContent", {})["result"] == "ok"
+    else:
+        with pytest.raises(ProviderError) as error:
+            gemini_provider._post("gemini-3.8-flash", "generateContent", {})
+        assert str(error.value) == "Gemini API HTTP 403"
+        assert "test-secret-key" not in str(error.value)
+    assert len(calls) == 1

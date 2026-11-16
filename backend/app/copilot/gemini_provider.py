@@ -1,4 +1,4 @@
-"""Vertex AI Gemini API using Google OAuth; no Gemini API key."""
+"""Gemini Developer API with an API key, or Vertex AI with Google OAuth."""
 
 import math
 import re
@@ -18,16 +18,22 @@ def _post(model: str, method: str, body: dict[str, Any]) -> dict[str, Any]:
     if not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
         raise ProviderError("Invalid Gemini model name")
     config = settings()
-    project, location = config.google_cloud_project, config.google_cloud_location
-    if not re.fullmatch(r"[a-z][a-z0-9-]+", project) or not re.fullmatch(r"[a-z0-9-]+", location):
-        raise ProviderError("Invalid Vertex project or location")
-    host = "aiplatform.googleapis.com" if location == "global" else f"{location}-aiplatform.googleapis.com"
+    key = config.gemini_api_key.get_secret_value()
+    if key:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:{method}"
+    else:
+        project, location = config.google_cloud_project, config.google_cloud_location
+        if not re.fullmatch(r"[a-z][a-z0-9-]+", project) or not re.fullmatch(r"[a-z0-9-]+", location):
+            raise ProviderError("Invalid Vertex project or location")
+        host = "aiplatform.googleapis.com" if location == "global" else f"{location}-aiplatform.googleapis.com"
+        url = (f"https://{host}/v1/projects/{project}/locations/{location}"
+               f"/publishers/google/models/{model}:{method}")
     for attempt in range(3):
         try:
             response = httpx.post(
-                f"https://{host}/v1/projects/{project}/locations/{location}"
-                f"/publishers/google/models/{model}:{method}",
-                headers={"Authorization": f"Bearer {credentials().token}"},
+                url,
+                headers={"x-goog-api-key": key} if key else {
+                    "Authorization": f"Bearer {credentials().token}"},
                 json=body, timeout=config.llm_timeout,
             )
         except httpx.RequestError as exc:
@@ -38,7 +44,8 @@ def _post(model: str, method: str, body: dict[str, Any]) -> dict[str, Any]:
                 break
         time.sleep(2 ** attempt)
     if response.status_code != 200:
-        raise ProviderError(f"Vertex Gemini HTTP {response.status_code}")
+        provider = "Gemini API" if key else "Vertex Gemini"
+        raise ProviderError(f"{provider} HTTP {response.status_code}")
     try:
         return response.json()
     except ValueError:

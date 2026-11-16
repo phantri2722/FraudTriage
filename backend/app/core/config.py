@@ -21,13 +21,15 @@ class Settings(BaseSettings):
     session_cookie_secure: bool = False
     public_origin: str | None = None
     openai_api_key: SecretStr = SecretStr("")
+    gemini_api_key: SecretStr = SecretStr("")
+    deepseek_api_key: SecretStr = SecretStr("")
     google_cloud_project: str = "fraudtriage"
     google_cloud_location: str = "global"
     vertex_auth_mode: Literal["adc", "gcloud"] = "adc"
     vertex_gcloud_account: str = ""
     llm_model: str = "gemini-3.5-flash-lite"
     embedding_model: str = "gemini-embedding-2"
-    ragas_judge_model: str = "gemini-3.1-pro-preview"
+    ragas_judge_model: str = "deepseek-flash"
     rag_rerank: bool = True
     rag_bm25_k1: float = Field(default=1.2, gt=0, allow_inf_nan=False)
     rag_bm25_b: float = Field(default=.75, ge=0, le=1, allow_inf_nan=False)

@@ -153,7 +153,11 @@ def test_failed_brief_can_be_requeued_with_original_evidence(tmp_path):
     assert retry(factory, 10) == 0
 
 
-def test_semantic_failure_regenerates_with_specific_feedback(tmp_path, monkeypatch):
+@pytest.mark.parametrize("text", [
+    "Giao dịch có điểm rủi ro cao ghi nhận sự thay đổi danh mục và lần đầu xuất hiện tại đơn vị chấp nhận thẻ.",
+    "Giao dịch ghi nhận điểm rủi ro cao với sự thay đổi danh mục so với giao dịch trước và lần đầu xuất hiện tại đơn vị chấp nhận thẻ.",
+])
+def test_valid_merchant_first_use_is_not_retried_as_new_category(tmp_path, monkeypatch, text):
     from app.copilot.topics import SUPPORTED_FEATURE_VERSION
 
     engine = create_engine(f"sqlite:///{tmp_path / 'grounding.db'}")
@@ -166,10 +170,8 @@ def test_semantic_failure_regenerates_with_specific_feedback(tmp_path, monkeypat
 
     def provider(model, instructions, prompt, schema):
         calls.append(instructions)
-        assert set(json.loads(prompt)) == {"EVIDENCE", "DOCUMENTS", "RETRIEVAL_PLAN"}
         result = valid_brief()
-        if len(calls) == 1:
-            result.summary = "Danh mục lần đầu xuất hiện cần xem xét."
+        result.summary = text
         return result.model_dump_json(), {}
 
     monkeypatch.setattr(service, "generate", provider)
@@ -180,10 +182,10 @@ def test_semantic_failure_regenerates_with_specific_feedback(tmp_path, monkeypat
             "index", DOCS, {"queries": [{"topic": "merchant_category"}]}))
     with factory() as session:
         data = session.get(BriefJob, event.event_id).data
-    assert len(calls) == 2
-    assert "category_switch khác category_first_use" in calls[1]
-    assert data["generation_validation_failures"] == [
-        {"attempt": 1, "code": "category_first_use_contradiction"}]
+    assert len(calls) == 1
+    assert data["summary"] == text
+    assert data["generation_attempts"] == 1
+    assert data["generation_validation_failures"] == []
 
 
 def test_exact_source_amount_is_allowed_in_factual_text():

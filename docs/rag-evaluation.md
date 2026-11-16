@@ -34,6 +34,28 @@ lỗi judge sau khi làm mới OAuth và chạy tiếp các chỉ số còn thi�
 không so trực tiếp với báo cáo cũ dùng query tự ghép. Báo cáo chi tiết được sinh
 tại `reports/rag_current_evaluation.json` và `.md`, thuộc thư mục Git bỏ qua.
 
+Ngày 13/11/2026, prompt `case-brief-rules-v3-guarded-v2` bổ sung diễn giải
+`category_first_use`/`merchant_first_use` theo evidence ngay từ lần sinh đầu;
+lần thử lại nhận câu bị validator chặn và hướng sửa cụ thể. Các lần thất bại
+được giữ trong trace, kể cả khi hết ba lần thử. Chạy lại riêng ca
+`mltest-df1db47d35c9b47e` bằng `gemini-3.5-flash-lite`, giữ nguyên evidence và
+retrieval của báo cáo trên: brief qua validator ngay lần đầu, phân biệt đúng
+đổi danh mục với lần đầu sử dụng danh mục. Capture nằm tại
+`reports/category_first_use_fix_validation.json`. Đây là kiểm chứng một ca;
+chưa chạy lại judge hoặc toàn bộ bộ dữ liệu nên các điểm và tỷ lệ 30/31 ở trên
+vẫn là kết quả lịch sử.
+
+Prompt `case-brief-rules-v3-guarded-v4-compact-concise` giữ nguyên EVIDENCE và
+DOCUMENTS, chỉ gửi các topic/query/evidence_paths cùng metadata chủ đề thay vì
+toàn bộ log retrieval/reranker. Audit đầy đủ vẫn nằm trong `retrieval_plan`;
+`generation_plan_version` xác định phép chiếu được evaluator kiểm chứng với
+prompt đã capture. Capture cũ tiếp tục được đối chiếu nguyên vẹn.
+Đo cùng ca trên, ba lần mỗi cấu hình với retrieval đóng băng: bản đầy đủ trung
+bình 4,24 giây, bản compact và súc tích 3,61 giây; input token giảm từ 15.019
+xuống 4.638. Cả ba brief bản mới qua validator ngay lần đầu. Trace tại
+`reports/brief_latency_comparison.json`. Mẫu nhỏ, chưa chấm judge lại; đây không
+phải cam kết độ trễ hoặc kết quả chất lượng trên toàn bộ dataset.
+
 Sinh brief trên retrieval đã lưu, kiểm tra lại với playbook/cấu hình hiện tại; không cần database PostgreSQL:
 
 ```powershell

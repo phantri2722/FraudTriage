@@ -25,7 +25,6 @@ sys.path.insert(0, str(ROOT / "backend"))
 os.environ["RAGAS_DO_NOT_TRACK"] = "true"
 
 from app.copilot.applicability import policy_hash  # noqa: E402
-from app.copilot.grounding import GroundingError  # noqa: E402
 from app.copilot.knowledge import (  # noqa: E402
     RETRIEVAL_VERSION,
     build_index,
@@ -51,6 +50,11 @@ from evaluation.inputs import (  # noqa: E402
 
 METRICS = ["faithfulness", "response_relevancy", "context_precision_without_reference",
            "context_relevance"]
+
+
+def judge_adapter_name():
+    return ("deepseek-chat-json-low-v1" if settings().ragas_judge_model.startswith("deepseek-")
+            else "vertex-rest-low-v1")
 
 
 def summarize(report):
@@ -237,7 +241,7 @@ async def judge_rows(report, path, workers=4):
                         raise ValueError("Non-finite metric")
                     partial[key] = {"value": float(result.value),
                                     "reason": getattr(result, "reason", None)}
-                    row["judge_adapter"] = "vertex-rest-low-v1"
+                    row["judge_adapter"] = judge_adapter_name()
                     save(report, path)
                     print(f"judged {row['case_id']} {key}", flush=True)
                 row["ragas"] = dict(partial)
@@ -342,7 +346,7 @@ def prepare_rejudge(path, items):
     if len(rows) != len(report["cases"]) or set(rows) != set(expected):
         raise ValueError("Rejudge case set differs")
     updates = {"judge_model": config.ragas_judge_model, "relevancy_strictness": 3,
-               "judge_adapter": "vertex-rest-low-v1", "ragas_version": version("ragas"),
+               "judge_adapter": judge_adapter_name(), "ragas_version": version("ragas"),
                "judge_input_version": JUDGE_INPUT_VERSION,
                "metrics": METRICS}
     reuse_ragas = all(previous["identity"].get(key) == value for key, value in updates.items())
@@ -443,7 +447,7 @@ def main():
         "evaluation_mode": "retrieval" if args.retrieval_only else "brief",
         "metrics": METRICS, "relevancy_strictness": 3,
         "judge_input_version": JUDGE_INPUT_VERSION,
-        "judge_adapter": "vertex-rest-low-v1",
+        "judge_adapter": judge_adapter_name(),
         "copilot_model": config.llm_model, "judge_model": config.ragas_judge_model,
         "playbook_version": config.playbook_version, "ragas_version": version("ragas")}
     if args.frozen_retrieval_from:
@@ -518,16 +522,19 @@ def main():
             row["brief"] = brief
             row.pop("generation_error", None)
             row.pop("generation_error_detail", None)
+            row.pop("generation_grounding_error", None)
+            row.pop("generation_validation_errors", None)
+            row.pop("generation_validation_failures", None)
             print(f"generated {case['case_id']}", flush=True)
         except Exception as exc:
             row["generation_error"] = type(exc).__name__
+            if hasattr(exc, "generation_validation_failures"):
+                row["generation_validation_failures"] = exc.generation_validation_failures
             if isinstance(exc, ProviderError):
                 row["generation_error_detail"] = str(exc)
             elif isinstance(exc, ValidationError):
                 row["generation_validation_errors"] = [
                     {"loc": error["loc"], "type": error["type"]} for error in exc.errors()]
-            elif isinstance(exc, GroundingError):
-                row["generation_grounding_error"] = exc.code
             print(f"generation_failed {case['case_id']}: {type(exc).__name__}", flush=True)
             # Preserve retrieval trace even when generation fails.
             try:

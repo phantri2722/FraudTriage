@@ -81,6 +81,32 @@ def test_all_selected_topics_are_preserved_but_reranker_notes_are_not_questions(
     assert "A quote from retrieved content." not in sample["user_input"]
 
 
+def test_compact_capture_keeps_queries_and_validates_against_full_audit():
+    from app.copilot.prompt_context import GENERATION_PLAN_VERSION, generation_plan
+
+    row = captured_row()
+    plan = row["brief"]["retrieval_plan"]
+    plan["queries"].append({"topic": "time", "query": "Check time zone.",
+                            "evidence_paths": ["transaction.time"]})
+    plan["queries"][0]["retrieved_chunk_ids"] = ["unused-candidate"]
+    plan["reranker"] = {"selection_notes": "Internal audit"}
+    plan["policy_query"] = {"retrieved_chunk_ids": ["policy-candidate"]}
+    payload = json.loads(row["brief"]["prompt"])
+    payload["RETRIEVAL_PLAN"] = generation_plan(plan)
+    row["brief"]["prompt"] = json.dumps(payload)
+    row["brief"]["generation_plan_version"] = GENERATION_PLAN_VERSION
+    task = json.loads(generation_sample(row)["user_input"])
+    assert len(task["TOPIC_QUERIES"]) == 2
+    assert task["TOPIC_QUERIES"][1] == plan["queries"][1]
+    assert "unused-candidate" not in row["brief"]["prompt"]
+    assert "Internal audit" not in row["brief"]["prompt"]
+    assert "policy-candidate" not in row["brief"]["prompt"]
+    assert plan["queries"][0]["retrieved_chunk_ids"] == ["unused-candidate"]
+    plan["queries"][1]["query"] = "Changed after capture"
+    with pytest.raises(ValueError, match="differs"):
+        generation_sample(row)
+
+
 def test_metrics_receive_captured_task_answer_and_separate_contexts(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
