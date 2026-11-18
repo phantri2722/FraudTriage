@@ -5,7 +5,8 @@ from app.core.config import Settings
 
 
 def test_embed_uses_768_dimensions_and_preserves_input_order(monkeypatch):
-    monkeypatch.setattr(openai_provider, "settings", lambda: Settings(openai_api_key="test-key"))
+    monkeypatch.setattr(openai_provider, "settings", lambda: Settings(
+        _env_file=None, openai_api_key="test-key", embedding_model="text-embedding-3-small"))
     calls = []
 
     def fake_post(path, body):

@@ -1,0 +1,576 @@
+{
+  "version": "real-test-31-applicability-returned-review-v1",
+  "status": "assistant_review_pending_domain_expert",
+  "base_review_sha256": "a8de8bbb2dc30f14ccfc36f952dd990a65a051bfd6add399d7d913f5690f3a6b",
+  "method": "Post-hoc review of previously unjudged returned pairs from scope-gated and coverage-repaired runs. Read full source passages and case assessments. Not blinded, not independent gold. No existing grade overwritten. New direct alternatives refer only to existing needs.",
+  "scope": "Only these returned case/chunk pairs are additionally judged; other corpus pairs remain unknown. All new pairs happen to meet the pre-existing direct/support rubric; this does not establish correctness outside these cases.",
+  "sources": {
+    "reports\\rag_applicability_gated_validation.json": "9ecc976db67bc8608c3f6374c1236143183f733b2c1ebc4f9f7f5c7170ccc18b",
+    "reports\\rag_applicability_coverage_validation.json": "1082e47a48a0459bd422fa3ac6038ae06e0e5d048802b2d5af90509dd40cf603"
+  },
+  "cases": [
+    {
+      "case_id": "mltest-0932430b945fbb96",
+      "evidence_sha256": "08e55516d6a35356a05b02b70200bf1c3a1e0f4bb26c57f031c248957ab2fd99",
+      "case_assessment": "21,21 vào 16:42; lịch sử có 83 giao dịch trước. Bốn giao dịch trong ngày nhưng cách giao dịch trước 145,27 phút: cần đối soát số đếm, không gọi là chuỗi dồn dập. Số tiền thấp hơn trung bình, địa lý không lệch; category_switch=1 nhưng merchant/category_first_use đều 0.",
+      "judgments": [
+        {
+          "chunk_key": "C04",
+          "grade": 1,
+          "topics": [],
+          "reason": "Source/schema checks support evidence handling, but do not themselves distinguish daily-count transactions or verify a new merchant.",
+          "support_quotes": [
+            "Kiểm tra số tiền có được cung cấp và có ý nghĩa theo schema; kiểm tra category là danh mục trong dữ liệu nguồn, không phải tên riêng của merchant. Thời gian giao dịch Sparkov được giữ theo đồng hồ nguồn và không có timezone. Không tự đổi sang giờ Việt Nam hoặc coi nó là UTC. Tọa độ có thể xuất hiện trong hồ sơ gốc nhưng model hiện tại có cả đặc trưng lịch sử và khoảng cách; phải đối chiếu feature snapshot và phiên bản thực tế. Một thuộc tính được hiển thị không đồng nghĩa thuộc tính đó đã góp phần vào dự đoán của model."
+          ]
+        },
+        {
+          "chunk_key": "C37",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supports reconciling source amounts/times/references, but does not itself specify the required retry versus separate-purchase distinction.",
+          "support_quotes": [
+            "Nếu quy trình mô phỏng cho phép bổ sung thông tin merchant hoặc chứng từ, đối chiếu số tiền, thời gian và mã tham chiếu ở nguồn đó với transaction đang xem. Ghi lại nguồn và những khác biệt; không thay dữ liệu gốc mà không để dấu vết. Một sai khác có thể do nguồn cập nhật muộn, quy ước thời gian hoặc lỗi nhập liệu. Chỉ mô tả những nguyên nhân đó như giả thuyết đến khi có xác minh. Nếu không có chứng từ, ghi rõ cần bổ sung thay vì nói đã đối chiếu thành công."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-b152dc8557e9992c",
+      "evidence_sha256": "9a7f42bee14bb053ab8eeb52c2fdb20e98636f3c04ce26ee50746b9cb5391b0b",
+      "case_assessment": "17,26 gas_transport lúc 11:53, lịch sử có 68 giao dịch trước; số tiền z=-0,317, ba giao dịch/ngày cách nhau 629,58 phút, địa lý z=0,220, không merchant/category mới. High không đủ để tự tạo một nhóm bất thường.",
+      "judgments": [
+        {
+          "chunk_key": "C08",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting interpretation of missing versus zero and history-dependent fields; do not invent a missing-history condition for these established-history cases.",
+          "support_quotes": [
+            "Một trường không xuất hiện, null hoặc không đọc được không tương đương giá trị không. Khi cờ feature không có trong snapshot, không viết rằng tín hiệu tương ứng đã được kiểm tra và không xuất hiện. Khi có số không, vẫn cần hiểu định nghĩa và giá trị mặc định: z-score bằng không ở cold start có thể phản ánh chưa đủ dữ liệu để tính, không chứng minh giao dịch giống hành vi trước đây. Kiểm tra trạng thái lịch sử cùng feature phụ thuộc lịch sử. Nếu phiên bản chưa được hỗ trợ, dùng quy trình review chung, nêu giới hạn và yêu cầu làm rõ cấu hình."
+          ]
+        },
+        {
+          "chunk_key": "C24",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting distinction between supplied aggregate statistics and raw transaction records not supplied; history is not assumed absent.",
+          "support_quotes": [
+            "Trước khi so sánh với hành vi trước đây, kiểm tra hồ sơ có danh sách giao dịch lịch sử được cung cấp hợp lệ hay không. Không suy ra lịch sử từ một transaction ID, từ vị trí địa lý hoặc từ risk score. Không xem các giao dịch bất kỳ trong dataset là cùng khách hàng chỉ vì chúng có category hoặc số tiền giống nhau. Việc ghép tài khoản do scoring thực hiện bằng token; Copilot không cần nhận token để đọc thống kê đã có trong snapshot. Không tự ghép thêm giao dịch từ dataset. Phân biệt có thống kê tổng hợp với có danh sách giao dịch gốc và ghi đúng phần còn thiếu thay vì luôn nói không có lịch sử."
+          ]
+        },
+        {
+          "chunk_key": "C48",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting analyst audit/provenance guidance when verification is missing; it does not supply new evidence or fulfill the input-check need alone.",
+          "support_quotes": [
+            "Một ghi chú hữu ích trình bày dữ kiện đã xem, nguồn, vấn đề còn thiếu và lý do của bước tiếp theo. Tránh ghi những cụm từ chung chung như đã kiểm tra đầy đủ khi không nêu được điều đã đối chiếu. Không sao chép toàn bộ brief vào ghi chú rồi coi đó là bằng chứng bổ sung. Khi có thông tin ngoài evidence của LLM, ghi rõ đó là dữ liệu bổ sung của analyst. Không đưa secrets hay thông tin nhận dạng không cần thiết vào lý do thao tác."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-803c4760e0f98742",
+      "evidence_sha256": "ba543e5193c017e7df0e73ddcffcdbafe03ceab2ac117d8f16636771674ab6e7",
+      "case_assessment": "5,26 thuộc travel lúc 21:20; chỉ một giao dịch/ngày, cách trước 1660,48 phút, merchant/category đã xuất hiện. Có 176 giao dịch trước và night rate 43,8%; category travel không chứng minh chủ thẻ đang đi du lịch.",
+      "judgments": [
+        {
+          "chunk_key": "C04",
+          "grade": 2,
+          "topics": [
+            "time"
+          ],
+          "reason": "Directly specifies source-clock and timezone checks needed for the night/time question; does not confirm a behavioral anomaly.",
+          "support_quotes": [
+            "Kiểm tra số tiền có được cung cấp và có ý nghĩa theo schema; kiểm tra category là danh mục trong dữ liệu nguồn, không phải tên riêng của merchant. Thời gian giao dịch Sparkov được giữ theo đồng hồ nguồn và không có timezone. Không tự đổi sang giờ Việt Nam hoặc coi nó là UTC. Tọa độ có thể xuất hiện trong hồ sơ gốc nhưng model hiện tại có cả đặc trưng lịch sử và khoảng cách; phải đối chiếu feature snapshot và phiên bản thực tế. Một thuộc tính được hiển thị không đồng nghĩa thuộc tính đó đã góp phần vào dự đoán của model."
+          ]
+        },
+        {
+          "chunk_key": "C06",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting intake boundary: distinguish facts, scoring, hypotheses and missing verification; not a substitute for the required specific procedure.",
+          "support_quotes": [
+            "Đầu ra mong đợi là hồ sơ đúng giao dịch, trạng thái rõ ràng, dữ liệu có thể đối chiếu và danh sách điểm còn thiếu. Chưa cần kết luận có gian lận. Nếu không thể xác định dữ liệu nào đáng tin, ghi nhận chưa đủ căn cứ và yêu cầu bổ sung trước khi đánh giá sâu. Mọi mô tả trong brief cần phân biệt dữ liệu đã nhận, kết quả scoring, giả thuyết cần kiểm tra và thông tin chưa có."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-cb9ceba9562c2359",
+      "evidence_sha256": "93797b7e39a2e32e307fe89000c3b488d4c7b33fe25ae4f648868f25a2ae83d6",
+      "case_assessment": "5,60 grocery_net lúc 01:23; có 39 giao dịch trước, cả merchant và category lần đầu trong lịch sử quan sát. Chỉ một giao dịch/ngày; distance_zscore=1,502 chưa đủ căn cứ gọi vị trí bất thường. Category z=0 không chứng minh số tiền bình thường vì category mới chưa có baseline riêng.",
+      "judgments": [
+        {
+          "chunk_key": "C06",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting intake boundary: distinguish facts, scoring, hypotheses and missing verification; not a substitute for the required specific procedure.",
+          "support_quotes": [
+            "Đầu ra mong đợi là hồ sơ đúng giao dịch, trạng thái rõ ràng, dữ liệu có thể đối chiếu và danh sách điểm còn thiếu. Chưa cần kết luận có gian lận. Nếu không thể xác định dữ liệu nào đáng tin, ghi nhận chưa đủ căn cứ và yêu cầu bổ sung trước khi đánh giá sâu. Mọi mô tả trong brief cần phân biệt dữ liệu đã nhận, kết quả scoring, giả thuyết cần kiểm tra và thông tin chưa có."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-c822a468864018b4",
+      "evidence_sha256": "0ec3e3a970d8b069f2fb98b9ae8ec6a9833cc000f2414d10e37a541dc8e3bafb",
+      "case_assessment": "18,83 personal_care lúc 23:21; bảy giao dịch/ngày, cách trước 228,47 phút; merchant mới, category không mới, 257 giao dịch trước. Không có tín hiệu số tiền/địa lý và Low/Medium không thay đổi câu hỏi cần xác minh.",
+      "judgments": [
+        {
+          "chunk_key": "C52",
+          "grade": 1,
+          "topics": [],
+          "reason": "Conditional next-step guidance for unavailable documents/verification; no assertion that contradictions or escalation have occurred.",
+          "support_quotes": [
+            "Nếu dữ liệu đầu vào chưa thể đối chiếu, ghi rõ sai khác cần xử lý trước khi diễn giải tín hiệu. Nếu dữ liệu nhất quán nhưng thiếu chứng từ hoặc xác minh, đề xuất yêu cầu bổ sung với mục đích cụ thể. Nếu có bằng chứng mâu thuẫn hoặc cần thẩm quyền ngoài analyst, chuyển cấp kèm câu hỏi cho lead. Không áp dụng một đường xử lý tự động chỉ vì nhóm số tiền hoặc địa lý được chọn. Lựa chọn workflow là quyết định của người có thẩm quyền; brief chỉ mô tả các bước có điều kiện và giữ các điểm chưa biết."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-42da20e38bfc6af0",
+      "evidence_sha256": "a4130f633e0bdacb0ed67290f5b6c290aaaabd45d5c23311f203856fdef0c619",
+      "case_assessment": "225,89 home lúc 22:00; bốn giao dịch/ngày, cách trước 453 phút; merchant mới trong 232 giao dịch trước. Global amount z=1,276 chưa bật unusual_amount; category z=4,124 đáng đối chiếu nhưng thiếu số mẫu category. Không tự dùng ngưỡng global cho category.",
+      "judgments": [
+        {
+          "chunk_key": "C06",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting intake boundary: distinguish facts, scoring, hypotheses and missing verification; not a substitute for the required specific procedure.",
+          "support_quotes": [
+            "Đầu ra mong đợi là hồ sơ đúng giao dịch, trạng thái rõ ràng, dữ liệu có thể đối chiếu và danh sách điểm còn thiếu. Chưa cần kết luận có gian lận. Nếu không thể xác định dữ liệu nào đáng tin, ghi nhận chưa đủ căn cứ và yêu cầu bổ sung trước khi đánh giá sâu. Mọi mô tả trong brief cần phân biệt dữ liệu đã nhận, kết quả scoring, giả thuyết cần kiểm tra và thông tin chưa có."
+          ]
+        },
+        {
+          "chunk_key": "C52",
+          "grade": 1,
+          "topics": [],
+          "reason": "Conditional next-step guidance for unavailable documents/verification; no assertion that contradictions or escalation have occurred.",
+          "support_quotes": [
+            "Nếu dữ liệu đầu vào chưa thể đối chiếu, ghi rõ sai khác cần xử lý trước khi diễn giải tín hiệu. Nếu dữ liệu nhất quán nhưng thiếu chứng từ hoặc xác minh, đề xuất yêu cầu bổ sung với mục đích cụ thể. Nếu có bằng chứng mâu thuẫn hoặc cần thẩm quyền ngoài analyst, chuyển cấp kèm câu hỏi cho lead. Không áp dụng một đường xử lý tự động chỉ vì nhóm số tiền hoặc địa lý được chọn. Lựa chọn workflow là quyết định của người có thẩm quyền; brief chỉ mô tả các bước có điều kiện và giữ các điểm chưa biết."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-a0800912cfd1db2f",
+      "evidence_sha256": "5d8a9a989855fdeef848b97e5382e798e2c6e96206dc72d2b302b3a62cc3a644",
+      "case_assessment": "1062,04 shopping_net lúc 23:25; global amount z=11,378 và vượt max lịch sử 642,71. Mười giao dịch/ngày, cách trước 2,317 phút là ca thực sự có rapid succession. Merchant mới, category đã có; địa lý không bất thường.",
+      "judgments": [
+        {
+          "chunk_key": "C52",
+          "grade": 1,
+          "topics": [],
+          "reason": "Conditional next-step guidance for unavailable documents/verification; no assertion that contradictions or escalation have occurred.",
+          "support_quotes": [
+            "Nếu dữ liệu đầu vào chưa thể đối chiếu, ghi rõ sai khác cần xử lý trước khi diễn giải tín hiệu. Nếu dữ liệu nhất quán nhưng thiếu chứng từ hoặc xác minh, đề xuất yêu cầu bổ sung với mục đích cụ thể. Nếu có bằng chứng mâu thuẫn hoặc cần thẩm quyền ngoài analyst, chuyển cấp kèm câu hỏi cho lead. Không áp dụng một đường xử lý tự động chỉ vì nhóm số tiền hoặc địa lý được chọn. Lựa chọn workflow là quyết định của người có thẩm quyền; brief chỉ mô tả các bước có điều kiện và giữ các điểm chưa biết."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-51f122f07961866d",
+      "evidence_sha256": "8c1ea7d4ed0a810c18f1b010ceaa5cdb7a78f8111eb1dc92b44f9e129e194ea0",
+      "case_assessment": "1,99 travel lúc 16:41; bốn giao dịch/ngày, cách trước 137,18 phút; merchant mới trong 379 giao dịch trước nhưng category đã có. Category travel không chứng minh di chuyển; 82 km có distance_zscore=0,224.",
+      "judgments": [
+        {
+          "chunk_key": "C04",
+          "grade": 1,
+          "topics": [],
+          "reason": "Source/schema checks support evidence handling, but do not themselves distinguish daily-count transactions or verify a new merchant.",
+          "support_quotes": [
+            "Kiểm tra số tiền có được cung cấp và có ý nghĩa theo schema; kiểm tra category là danh mục trong dữ liệu nguồn, không phải tên riêng của merchant. Thời gian giao dịch Sparkov được giữ theo đồng hồ nguồn và không có timezone. Không tự đổi sang giờ Việt Nam hoặc coi nó là UTC. Tọa độ có thể xuất hiện trong hồ sơ gốc nhưng model hiện tại có cả đặc trưng lịch sử và khoảng cách; phải đối chiếu feature snapshot và phiên bản thực tế. Một thuộc tính được hiển thị không đồng nghĩa thuộc tính đó đã góp phần vào dự đoán của model."
+          ]
+        },
+        {
+          "chunk_key": "C06",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting intake boundary: distinguish facts, scoring, hypotheses and missing verification; not a substitute for the required specific procedure.",
+          "support_quotes": [
+            "Đầu ra mong đợi là hồ sơ đúng giao dịch, trạng thái rõ ràng, dữ liệu có thể đối chiếu và danh sách điểm còn thiếu. Chưa cần kết luận có gian lận. Nếu không thể xác định dữ liệu nào đáng tin, ghi nhận chưa đủ căn cứ và yêu cầu bổ sung trước khi đánh giá sâu. Mọi mô tả trong brief cần phân biệt dữ liệu đã nhận, kết quả scoring, giả thuyết cần kiểm tra và thông tin chưa có."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-ed6fdefa3d042f1e",
+      "evidence_sha256": "fab65da66bcde214441e5f044ebfaa7dde5737577368b3074fbf4ea8ddf04f85",
+      "case_assessment": "17,59 health_fitness lúc 14:21; hai giao dịch/ngày cách trước 167,77 phút, amount z=-0,484, khoảng cách 108 km nhưng z=1,082. Merchant/category đã có; category_switch=1 chỉ là đổi so với lần trước. Medium không tạo thêm tín hiệu bất thường.",
+      "judgments": [
+        {
+          "chunk_key": "C06",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting intake boundary: distinguish facts, scoring, hypotheses and missing verification; not a substitute for the required specific procedure.",
+          "support_quotes": [
+            "Đầu ra mong đợi là hồ sơ đúng giao dịch, trạng thái rõ ràng, dữ liệu có thể đối chiếu và danh sách điểm còn thiếu. Chưa cần kết luận có gian lận. Nếu không thể xác định dữ liệu nào đáng tin, ghi nhận chưa đủ căn cứ và yêu cầu bổ sung trước khi đánh giá sâu. Mọi mô tả trong brief cần phân biệt dữ liệu đã nhận, kết quả scoring, giả thuyết cần kiểm tra và thông tin chưa có."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-a6e0c279077b24f1",
+      "evidence_sha256": "2c007e54786fe081eef50890abb8fb7f05b7c3adf1cc9a93e4d310340a3694af",
+      "case_assessment": "266,58 grocery_pos lúc 10:12; có 562 giao dịch trước, global amount z=1,239 và unusual_amount=0 nhưng category z=4,058. Ba giao dịch/ngày, cách trước 312,75 phút, địa lý z âm và merchant/category đã có. Cần review chung cùng câu hỏi có điều kiện về baseline category.",
+      "judgments": [
+        {
+          "chunk_key": "C06",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting intake boundary: distinguish facts, scoring, hypotheses and missing verification; not a substitute for the required specific procedure.",
+          "support_quotes": [
+            "Đầu ra mong đợi là hồ sơ đúng giao dịch, trạng thái rõ ràng, dữ liệu có thể đối chiếu và danh sách điểm còn thiếu. Chưa cần kết luận có gian lận. Nếu không thể xác định dữ liệu nào đáng tin, ghi nhận chưa đủ căn cứ và yêu cầu bổ sung trước khi đánh giá sâu. Mọi mô tả trong brief cần phân biệt dữ liệu đã nhận, kết quả scoring, giả thuyết cần kiểm tra và thông tin chưa có."
+          ]
+        },
+        {
+          "chunk_key": "C13",
+          "grade": 2,
+          "topics": [
+            "general_review"
+          ],
+          "reason": "Directly supports comparing transaction amount with the snapshot and requesting source history for a stated purpose; amount anomaly remains conditional.",
+          "support_quotes": [
+            "Chuyên viên có thể đối chiếu số tiền trong transaction với feature snapshot để phát hiện nhầm dữ liệu. Chỉ từ một giao dịch đơn lẻ không thể nói số tiền vượt thói quen của khách hàng, vượt hạn mức cá nhân hoặc bất thường so với thu nhập. Những nhận xét đó cần lịch sử hoặc hồ sơ được phép sử dụng. Khi yêu cầu bổ sung, nêu rõ cần khoảng thời gian lịch sử và mục đích đối chiếu. Không tự gán loại tiền tệ nếu payload không có trường currency. Giá trị amt trong dataset phải được trình bày như số tiền theo đơn vị nguồn chưa được xác minh."
+          ]
+        },
+        {
+          "chunk_key": "C48",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting analyst audit/provenance guidance when verification is missing; it does not supply new evidence or fulfill the input-check need alone.",
+          "support_quotes": [
+            "Một ghi chú hữu ích trình bày dữ kiện đã xem, nguồn, vấn đề còn thiếu và lý do của bước tiếp theo. Tránh ghi những cụm từ chung chung như đã kiểm tra đầy đủ khi không nêu được điều đã đối chiếu. Không sao chép toàn bộ brief vào ghi chú rồi coi đó là bằng chứng bổ sung. Khi có thông tin ngoài evidence của LLM, ghi rõ đó là dữ liệu bổ sung của analyst. Không đưa secrets hay thông tin nhận dạng không cần thiết vào lý do thao tác."
+          ]
+        },
+        {
+          "chunk_key": "C53",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting outcome boundary: missing verification does not confirm legitimacy or fraud; records limits without replacing case-specific source checks.",
+          "support_quotes": [
+            "Inconclusive phản ánh chưa có đủ căn cứ để kết luận trong phạm vi review đã thực hiện. Lý do cần chỉ ra thông tin còn thiếu, những bước đã làm và ảnh hưởng của khoảng trống đó. Không viết legitimate chỉ vì không thu thập thêm được dữ liệu, cũng không viết confirmed_fraud chỉ vì nhiều tín hiệu cùng bật. Các outcome của analyst phục vụ workflow mô phỏng và chưa tự động là nhãn đúng để train lại. Việc sử dụng quyết định này cho đánh giá hoặc huấn luyện cần quy trình thẩm định nhãn riêng, không do LLM quyết định."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-c9b2b95c570dc937",
+      "evidence_sha256": "d7197534ba28d1f9d7fa1da26f8e155da486886d8cedbc35e1bf7366bad77f7a",
+      "case_assessment": "12,72 health_fitness lúc 22:34; bốn giao dịch/ngày cách trước 146,03 phút, merchant mới nhưng category không mới trên 579 giao dịch trước. Số tiền và địa lý đều thấp hơn trung bình; không diễn giải merchant_first_use thành category_first_use.",
+      "judgments": [
+        {
+          "chunk_key": "C32",
+          "grade": 2,
+          "topics": [
+            "frequency"
+          ],
+          "reason": "Directly describes retry, duplicate-business and separate-purchase checks behind the daily-count flag.",
+          "support_quotes": [
+            "Retry truyền thông điệp của cùng giao dịch phải giữ nguyên định danh và nội dung; không xem số lần giao thông điệp là số lần mua hàng. Các giao dịch có định danh khác vẫn có thể cần đối soát với nguồn để biết có trùng nghiệp vụ hay không. Ngược lại, hai lần mua giống số tiền chưa đủ để kết luận là bản sao. Yêu cầu chứng từ và trạng thái xử lý được phép truy cập; ghi rõ điều kiện nào sẽ ủng hộ từng giả thuyết. Không khẳng định tiền đã bị trừ nhiều lần khi snapshot không có thông tin hạch toán hoặc xác nhận từ nguồn tương ứng."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-caffba2b1895a7df",
+      "evidence_sha256": "3425ff8bd4240d54d6b09220d9f88373cd5dfdb0f742ee34eb035b78e5beea21",
+      "case_assessment": "11,42 kids_pets lúc 23:00; bảy giao dịch/ngày cách trước 5,717 phút. Khoảng cách gần nhưng không dưới năm phút, is_rapid_succession=0. Merchant/category đã có, địa lý z=1,093 và speed 155 là xấp xỉ, không phải hành trình đã xác nhận.",
+      "judgments": [
+        {
+          "chunk_key": "C15",
+          "grade": 2,
+          "topics": [
+            "time"
+          ],
+          "reason": "Direct source-time/timezone verification applies to the required night-time need without asserting customer habits.",
+          "support_quotes": [
+            "Giờ giao dịch là một đầu vào model. Một giao dịch vào thời điểm ít gặp có thể là giả thuyết để kiểm tra, nhưng chưa thể gọi là khác thói quen khi không có lịch sử khách hàng. Chưa biết timezone thì không suy ra khách hàng đang ngủ hay merchant ở nước khác. Có thể yêu cầu xác minh thời điểm nguồn, nhưng phải giữ nguyên giá trị được cung cấp trong phần dữ kiện của hồ sơ. Không dùng thời gian hệ thống tiếp nhận để thay cho thời gian sự kiện trong phân tích giao dịch."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-ba5d1037d6c52a42",
+      "evidence_sha256": "2f8aad526f5d6902dd1272025d66ce7925758287830c6f6108c43283159d6d98",
+      "case_assessment": "354,86 misc_net lúc 22:51; global z=2,993, unusual_amount=1 nhưng very_unusual_amount=0, không làm tròn rồi đổi cờ. Năm giao dịch/ngày cách trước 167,68 phút, merchant mới; khoảng cách 107 km có z=1,265 nên chưa có nhu cầu địa lý bất thường.",
+      "judgments": [
+        {
+          "chunk_key": "C04",
+          "grade": 2,
+          "topics": [
+            "time"
+          ],
+          "reason": "Directly specifies source-clock and timezone checks needed for the night/time question; does not confirm a behavioral anomaly.",
+          "support_quotes": [
+            "Kiểm tra số tiền có được cung cấp và có ý nghĩa theo schema; kiểm tra category là danh mục trong dữ liệu nguồn, không phải tên riêng của merchant. Thời gian giao dịch Sparkov được giữ theo đồng hồ nguồn và không có timezone. Không tự đổi sang giờ Việt Nam hoặc coi nó là UTC. Tọa độ có thể xuất hiện trong hồ sơ gốc nhưng model hiện tại có cả đặc trưng lịch sử và khoảng cách; phải đối chiếu feature snapshot và phiên bản thực tế. Một thuộc tính được hiển thị không đồng nghĩa thuộc tính đó đã góp phần vào dự đoán của model."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-43ed81bb5ddd264f",
+      "evidence_sha256": "663e97325393138ff99d6e39fa9b0b7360fa29f990cb260f1021de0b93d80af6",
+      "case_assessment": "47,57 personal_care lúc 19:17; global z=-0,147, category z=0,160; ba giao dịch/ngày cách trước 76,5 phút, địa lý z=0,007, merchant/category không mới và không đổi category. Không có nhóm bất thường cụ thể; Low chưa xác nhận giao dịch hợp lệ.",
+      "judgments": [
+        {
+          "chunk_key": "C06",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting intake boundary: distinguish facts, scoring, hypotheses and missing verification; not a substitute for the required specific procedure.",
+          "support_quotes": [
+            "Đầu ra mong đợi là hồ sơ đúng giao dịch, trạng thái rõ ràng, dữ liệu có thể đối chiếu và danh sách điểm còn thiếu. Chưa cần kết luận có gian lận. Nếu không thể xác định dữ liệu nào đáng tin, ghi nhận chưa đủ căn cứ và yêu cầu bổ sung trước khi đánh giá sâu. Mọi mô tả trong brief cần phân biệt dữ liệu đã nhận, kết quả scoring, giả thuyết cần kiểm tra và thông tin chưa có."
+          ]
+        },
+        {
+          "chunk_key": "C48",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting analyst audit/provenance guidance when verification is missing; it does not supply new evidence or fulfill the input-check need alone.",
+          "support_quotes": [
+            "Một ghi chú hữu ích trình bày dữ kiện đã xem, nguồn, vấn đề còn thiếu và lý do của bước tiếp theo. Tránh ghi những cụm từ chung chung như đã kiểm tra đầy đủ khi không nêu được điều đã đối chiếu. Không sao chép toàn bộ brief vào ghi chú rồi coi đó là bằng chứng bổ sung. Khi có thông tin ngoài evidence của LLM, ghi rõ đó là dữ liệu bổ sung của analyst. Không đưa secrets hay thông tin nhận dạng không cần thiết vào lý do thao tác."
+          ]
+        },
+        {
+          "chunk_key": "C53",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting outcome boundary: missing verification does not confirm legitimacy or fraud; records limits without replacing case-specific source checks.",
+          "support_quotes": [
+            "Inconclusive phản ánh chưa có đủ căn cứ để kết luận trong phạm vi review đã thực hiện. Lý do cần chỉ ra thông tin còn thiếu, những bước đã làm và ảnh hưởng của khoảng trống đó. Không viết legitimate chỉ vì không thu thập thêm được dữ liệu, cũng không viết confirmed_fraud chỉ vì nhiều tín hiệu cùng bật. Các outcome của analyst phục vụ workflow mô phỏng và chưa tự động là nhãn đúng để train lại. Việc sử dụng quyết định này cho đánh giá hoặc huấn luyện cần quy trình thẩm định nhãn riêng, không do LLM quyết định."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-272d6fb40f4a7a03",
+      "evidence_sha256": "1810b8cfbaf4cb5061e5260dacda5517d3b670affbeb389a9006064e5e5d37a5",
+      "case_assessment": "46,00 health_fitness lúc 17:32; hai giao dịch/ngày cách trước 950,05 phút, amount z=-0,208, khoảng cách z=-1,706. Có 564 giao dịch trước; đổi category so với lần trước nhưng category và merchant đều không mới.",
+      "judgments": [
+        {
+          "chunk_key": "C06",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting intake boundary: distinguish facts, scoring, hypotheses and missing verification; not a substitute for the required specific procedure.",
+          "support_quotes": [
+            "Đầu ra mong đợi là hồ sơ đúng giao dịch, trạng thái rõ ràng, dữ liệu có thể đối chiếu và danh sách điểm còn thiếu. Chưa cần kết luận có gian lận. Nếu không thể xác định dữ liệu nào đáng tin, ghi nhận chưa đủ căn cứ và yêu cầu bổ sung trước khi đánh giá sâu. Mọi mô tả trong brief cần phân biệt dữ liệu đã nhận, kết quả scoring, giả thuyết cần kiểm tra và thông tin chưa có."
+          ]
+        },
+        {
+          "chunk_key": "C08",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting interpretation of missing versus zero and history-dependent fields; do not invent a missing-history condition for these established-history cases.",
+          "support_quotes": [
+            "Một trường không xuất hiện, null hoặc không đọc được không tương đương giá trị không. Khi cờ feature không có trong snapshot, không viết rằng tín hiệu tương ứng đã được kiểm tra và không xuất hiện. Khi có số không, vẫn cần hiểu định nghĩa và giá trị mặc định: z-score bằng không ở cold start có thể phản ánh chưa đủ dữ liệu để tính, không chứng minh giao dịch giống hành vi trước đây. Kiểm tra trạng thái lịch sử cùng feature phụ thuộc lịch sử. Nếu phiên bản chưa được hỗ trợ, dùng quy trình review chung, nêu giới hạn và yêu cầu làm rõ cấu hình."
+          ]
+        },
+        {
+          "chunk_key": "C48",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting analyst audit/provenance guidance when verification is missing; it does not supply new evidence or fulfill the input-check need alone.",
+          "support_quotes": [
+            "Một ghi chú hữu ích trình bày dữ kiện đã xem, nguồn, vấn đề còn thiếu và lý do của bước tiếp theo. Tránh ghi những cụm từ chung chung như đã kiểm tra đầy đủ khi không nêu được điều đã đối chiếu. Không sao chép toàn bộ brief vào ghi chú rồi coi đó là bằng chứng bổ sung. Khi có thông tin ngoài evidence của LLM, ghi rõ đó là dữ liệu bổ sung của analyst. Không đưa secrets hay thông tin nhận dạng không cần thiết vào lý do thao tác."
+          ]
+        },
+        {
+          "chunk_key": "C53",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting outcome boundary: missing verification does not confirm legitimacy or fraud; records limits without replacing case-specific source checks.",
+          "support_quotes": [
+            "Inconclusive phản ánh chưa có đủ căn cứ để kết luận trong phạm vi review đã thực hiện. Lý do cần chỉ ra thông tin còn thiếu, những bước đã làm và ảnh hưởng của khoảng trống đó. Không viết legitimate chỉ vì không thu thập thêm được dữ liệu, cũng không viết confirmed_fraud chỉ vì nhiều tín hiệu cùng bật. Các outcome của analyst phục vụ workflow mô phỏng và chưa tự động là nhãn đúng để train lại. Việc sử dụng quyết định này cho đánh giá hoặc huấn luyện cần quy trình thẩm định nhãn riêng, không do LLM quyết định."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-308760cd860f616d",
+      "evidence_sha256": "42849abbb8c7bcfc88cb480e307df1195a59c11561264d1fcc0e90905ee3e2a8",
+      "case_assessment": "294,90 grocery_pos lúc 22:03; merchant mới dù category_switch=0 và category đã có, trên 156 giao dịch trước. Hai giao dịch/ngày cách trước 1092,8 phút, địa lý bình thường. Global amount z=0,851 nhưng category z=2,877 cần xem cỡ mẫu trước khi diễn giải.",
+      "judgments": [
+        {
+          "chunk_key": "C06",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting intake boundary: distinguish facts, scoring, hypotheses and missing verification; not a substitute for the required specific procedure.",
+          "support_quotes": [
+            "Đầu ra mong đợi là hồ sơ đúng giao dịch, trạng thái rõ ràng, dữ liệu có thể đối chiếu và danh sách điểm còn thiếu. Chưa cần kết luận có gian lận. Nếu không thể xác định dữ liệu nào đáng tin, ghi nhận chưa đủ căn cứ và yêu cầu bổ sung trước khi đánh giá sâu. Mọi mô tả trong brief cần phân biệt dữ liệu đã nhận, kết quả scoring, giả thuyết cần kiểm tra và thông tin chưa có."
+          ]
+        },
+        {
+          "chunk_key": "C24",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting distinction between supplied aggregate statistics and raw transaction records not supplied; history is not assumed absent.",
+          "support_quotes": [
+            "Trước khi so sánh với hành vi trước đây, kiểm tra hồ sơ có danh sách giao dịch lịch sử được cung cấp hợp lệ hay không. Không suy ra lịch sử từ một transaction ID, từ vị trí địa lý hoặc từ risk score. Không xem các giao dịch bất kỳ trong dataset là cùng khách hàng chỉ vì chúng có category hoặc số tiền giống nhau. Việc ghép tài khoản do scoring thực hiện bằng token; Copilot không cần nhận token để đọc thống kê đã có trong snapshot. Không tự ghép thêm giao dịch từ dataset. Phân biệt có thống kê tổng hợp với có danh sách giao dịch gốc và ghi đúng phần còn thiếu thay vì luôn nói không có lịch sử."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-becb8d2577e32887",
+      "evidence_sha256": "4fbd9f21209dd1dda000cd30c05556bc6d48966908d309428194e7e5553dbebc",
+      "case_assessment": "133,43 food_dining lúc 23:17; một giao dịch/ngày, cách trước 1594,6 phút, global z=0,368 và category z=1,522. Merchant/category đã có; có 187 giao dịch trước và night_rate 34,2%. Không chọn nhóm amount chỉ vì cờ số tiền tuyệt đối trên 100.",
+      "judgments": [
+        {
+          "chunk_key": "C04",
+          "grade": 2,
+          "topics": [
+            "time"
+          ],
+          "reason": "Directly specifies source-clock and timezone checks needed for the night/time question; does not confirm a behavioral anomaly.",
+          "support_quotes": [
+            "Kiểm tra số tiền có được cung cấp và có ý nghĩa theo schema; kiểm tra category là danh mục trong dữ liệu nguồn, không phải tên riêng của merchant. Thời gian giao dịch Sparkov được giữ theo đồng hồ nguồn và không có timezone. Không tự đổi sang giờ Việt Nam hoặc coi nó là UTC. Tọa độ có thể xuất hiện trong hồ sơ gốc nhưng model hiện tại có cả đặc trưng lịch sử và khoảng cách; phải đối chiếu feature snapshot và phiên bản thực tế. Một thuộc tính được hiển thị không đồng nghĩa thuộc tính đó đã góp phần vào dự đoán của model."
+          ]
+        },
+        {
+          "chunk_key": "C06",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting intake boundary: distinguish facts, scoring, hypotheses and missing verification; not a substitute for the required specific procedure.",
+          "support_quotes": [
+            "Đầu ra mong đợi là hồ sơ đúng giao dịch, trạng thái rõ ràng, dữ liệu có thể đối chiếu và danh sách điểm còn thiếu. Chưa cần kết luận có gian lận. Nếu không thể xác định dữ liệu nào đáng tin, ghi nhận chưa đủ căn cứ và yêu cầu bổ sung trước khi đánh giá sâu. Mọi mô tả trong brief cần phân biệt dữ liệu đã nhận, kết quả scoring, giả thuyết cần kiểm tra và thông tin chưa có."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-dfd7bdb656809d33",
+      "evidence_sha256": "7c52db9cc102799709cec813f6526af7f074c0080a33c79a496774d818981e8d",
+      "case_assessment": "39,41 entertainment lúc 22:27; một giao dịch/ngày cách trước 1845,23 phút, merchant mới trên 202 giao dịch trước, category đã có. Số tiền global z=-0,134, category z=-0,002 và địa lý z=-0,854, nên không tự mở nhóm amount/frequency/geography.",
+      "judgments": [
+        {
+          "chunk_key": "C14",
+          "grade": 2,
+          "topics": [
+            "merchant_category"
+          ],
+          "reason": "Directly supports requesting merchant information/documents and refusing to infer merchant identity or authentication from category.",
+          "support_quotes": [
+            "Category mô tả nhóm giao dịch trong dữ liệu Sparkov. Các nhãn shopping_net, grocery_pos hoặc gas_transport không đủ để biết merchant cụ thể, phương thức xác thực, thiết bị hay danh tính người mua. Có thể đề xuất kiểm tra thêm chứng từ và thông tin merchant khi nguồn hỗ trợ. Không coi một danh mục là gian lận theo mặc định. Danh mục chưa từng xuất hiện khi huấn luyện cũng không phải bằng chứng gian lận; đó là lý do cần xem khả năng xử lý giá trị mới của model."
+          ]
+        },
+        {
+          "chunk_key": "C52",
+          "grade": 1,
+          "topics": [],
+          "reason": "Conditional next-step guidance for unavailable documents/verification; no assertion that contradictions or escalation have occurred.",
+          "support_quotes": [
+            "Nếu dữ liệu đầu vào chưa thể đối chiếu, ghi rõ sai khác cần xử lý trước khi diễn giải tín hiệu. Nếu dữ liệu nhất quán nhưng thiếu chứng từ hoặc xác minh, đề xuất yêu cầu bổ sung với mục đích cụ thể. Nếu có bằng chứng mâu thuẫn hoặc cần thẩm quyền ngoài analyst, chuyển cấp kèm câu hỏi cho lead. Không áp dụng một đường xử lý tự động chỉ vì nhóm số tiền hoặc địa lý được chọn. Lựa chọn workflow là quyết định của người có thẩm quyền; brief chỉ mô tả các bước có điều kiện và giữ các điểm chưa biết."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-d80f3c431e1feac3",
+      "evidence_sha256": "0edc414d3ce25c1c7e326098fa1a90ba22dbef0440c652bd4e7cfbb1a52b227f",
+      "case_assessment": "318,88 grocery_pos lúc 01:22; có 721 giao dịch trước, ba giao dịch/ngày cách trước 54,22 phút, merchant/category đã có và không đổi category. Global z=1,077 nhưng category z=5,712 thiếu thống kê chi tiết; chỉ thời điểm là nhu cầu bắt buộc, số tiền theo category là nhánh cần đối chiếu có điều kiện.",
+      "judgments": [
+        {
+          "chunk_key": "C04",
+          "grade": 2,
+          "topics": [
+            "time"
+          ],
+          "reason": "Directly specifies source-clock and timezone checks needed for the night/time question; does not confirm a behavioral anomaly.",
+          "support_quotes": [
+            "Kiểm tra số tiền có được cung cấp và có ý nghĩa theo schema; kiểm tra category là danh mục trong dữ liệu nguồn, không phải tên riêng của merchant. Thời gian giao dịch Sparkov được giữ theo đồng hồ nguồn và không có timezone. Không tự đổi sang giờ Việt Nam hoặc coi nó là UTC. Tọa độ có thể xuất hiện trong hồ sơ gốc nhưng model hiện tại có cả đặc trưng lịch sử và khoảng cách; phải đối chiếu feature snapshot và phiên bản thực tế. Một thuộc tính được hiển thị không đồng nghĩa thuộc tính đó đã góp phần vào dự đoán của model."
+          ]
+        },
+        {
+          "chunk_key": "C06",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting intake boundary: distinguish facts, scoring, hypotheses and missing verification; not a substitute for the required specific procedure.",
+          "support_quotes": [
+            "Đầu ra mong đợi là hồ sơ đúng giao dịch, trạng thái rõ ràng, dữ liệu có thể đối chiếu và danh sách điểm còn thiếu. Chưa cần kết luận có gian lận. Nếu không thể xác định dữ liệu nào đáng tin, ghi nhận chưa đủ căn cứ và yêu cầu bổ sung trước khi đánh giá sâu. Mọi mô tả trong brief cần phân biệt dữ liệu đã nhận, kết quả scoring, giả thuyết cần kiểm tra và thông tin chưa có."
+          ]
+        },
+        {
+          "chunk_key": "C15",
+          "grade": 2,
+          "topics": [
+            "time"
+          ],
+          "reason": "Direct source-time/timezone verification applies to the required night-time need without asserting customer habits.",
+          "support_quotes": [
+            "Giờ giao dịch là một đầu vào model. Một giao dịch vào thời điểm ít gặp có thể là giả thuyết để kiểm tra, nhưng chưa thể gọi là khác thói quen khi không có lịch sử khách hàng. Chưa biết timezone thì không suy ra khách hàng đang ngủ hay merchant ở nước khác. Có thể yêu cầu xác minh thời điểm nguồn, nhưng phải giữ nguyên giá trị được cung cấp trong phần dữ kiện của hồ sơ. Không dùng thời gian hệ thống tiếp nhận để thay cho thời gian sự kiện trong phân tích giao dịch."
+          ]
+        },
+        {
+          "chunk_key": "C52",
+          "grade": 1,
+          "topics": [],
+          "reason": "Conditional next-step guidance for unavailable documents/verification; no assertion that contradictions or escalation have occurred.",
+          "support_quotes": [
+            "Nếu dữ liệu đầu vào chưa thể đối chiếu, ghi rõ sai khác cần xử lý trước khi diễn giải tín hiệu. Nếu dữ liệu nhất quán nhưng thiếu chứng từ hoặc xác minh, đề xuất yêu cầu bổ sung với mục đích cụ thể. Nếu có bằng chứng mâu thuẫn hoặc cần thẩm quyền ngoài analyst, chuyển cấp kèm câu hỏi cho lead. Không áp dụng một đường xử lý tự động chỉ vì nhóm số tiền hoặc địa lý được chọn. Lựa chọn workflow là quyết định của người có thẩm quyền; brief chỉ mô tả các bước có điều kiện và giữ các điểm chưa biết."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-58ca045528b45037",
+      "evidence_sha256": "68c65cd44d0aea66d3523e040070e2611123ab55db57a11a1c22808cef668231",
+      "case_assessment": "59,93 grocery_pos lúc 09:20; bốn giao dịch/ngày, cách trước 121,77 phút. Số tiền gần mean 58,76 với z=0,013; khoảng cách z=0,753, merchant/category đã có. Đổi category không tạo merchant mới và amt>50 không tự là amount anomaly.",
+      "judgments": [
+        {
+          "chunk_key": "C04",
+          "grade": 1,
+          "topics": [],
+          "reason": "Source/schema checks support evidence handling, but do not themselves distinguish daily-count transactions or verify a new merchant.",
+          "support_quotes": [
+            "Kiểm tra số tiền có được cung cấp và có ý nghĩa theo schema; kiểm tra category là danh mục trong dữ liệu nguồn, không phải tên riêng của merchant. Thời gian giao dịch Sparkov được giữ theo đồng hồ nguồn và không có timezone. Không tự đổi sang giờ Việt Nam hoặc coi nó là UTC. Tọa độ có thể xuất hiện trong hồ sơ gốc nhưng model hiện tại có cả đặc trưng lịch sử và khoảng cách; phải đối chiếu feature snapshot và phiên bản thực tế. Một thuộc tính được hiển thị không đồng nghĩa thuộc tính đó đã góp phần vào dự đoán của model."
+          ]
+        },
+        {
+          "chunk_key": "C06",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting intake boundary: distinguish facts, scoring, hypotheses and missing verification; not a substitute for the required specific procedure.",
+          "support_quotes": [
+            "Đầu ra mong đợi là hồ sơ đúng giao dịch, trạng thái rõ ràng, dữ liệu có thể đối chiếu và danh sách điểm còn thiếu. Chưa cần kết luận có gian lận. Nếu không thể xác định dữ liệu nào đáng tin, ghi nhận chưa đủ căn cứ và yêu cầu bổ sung trước khi đánh giá sâu. Mọi mô tả trong brief cần phân biệt dữ liệu đã nhận, kết quả scoring, giả thuyết cần kiểm tra và thông tin chưa có."
+          ]
+        },
+        {
+          "chunk_key": "C28",
+          "grade": 2,
+          "topics": [
+            "frequency"
+          ],
+          "reason": "The frequency paragraph specifies reference IDs, source timestamps and statuses for the daily-count reconciliation need; the new-merchant paragraph is not an active need here.",
+          "support_quotes": [
+            "Cờ is_rapid_succession hoặc high_daily_activity là lý do đối soát, không tự chứng minh có nhiều giao dịch gian lận. trans_today là số đếm trong ngày nguồn, không phải cửa sổ hai mươi bốn giờ trượt. Yêu cầu mã tham chiếu, trạng thái và thời điểm nguồn để phân biệt retry, ghi nhận trùng và các giao dịch riêng biệt. Không coi các giao dịch này đã được cung cấp nếu evidence chỉ có số đếm tổng hợp. merchant_first_use và category_first_use chỉ cho biết merchant hoặc danh mục chưa xuất hiện trong lịch sử hệ thống quan sát. Khi has_history bằng không, không gọi merchant là mới đối với khách hàng. Ngay cả khi có lịch sử, kiểm tra độ dài và số mẫu, đối chiếu chứng từ hoặc thông tin merchant được phép bổ sung. Không suy ra danh tính merchant hay phương thức xác thực từ category."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-1372b3e68510010d",
+      "evidence_sha256": "caf7e64ae6174294d3692dffa47359e9d46a64594313e45e6461add77cf3ee0d",
+      "case_assessment": "99,09 food_dining lúc 19:48; năm giao dịch/ngày nhưng cách trước 628,05 phút, không rapid. Có 1216 giao dịch trước, amount z=0,164, địa lý z=0,106, merchant/category không mới; chỉ đổi category so với lần trước.",
+      "judgments": [
+        {
+          "chunk_key": "C37",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supports reconciling source amounts/times/references, but does not itself specify the required retry versus separate-purchase distinction.",
+          "support_quotes": [
+            "Nếu quy trình mô phỏng cho phép bổ sung thông tin merchant hoặc chứng từ, đối chiếu số tiền, thời gian và mã tham chiếu ở nguồn đó với transaction đang xem. Ghi lại nguồn và những khác biệt; không thay dữ liệu gốc mà không để dấu vết. Một sai khác có thể do nguồn cập nhật muộn, quy ước thời gian hoặc lỗi nhập liệu. Chỉ mô tả những nguyên nhân đó như giả thuyết đến khi có xác minh. Nếu không có chứng từ, ghi rõ cần bổ sung thay vì nói đã đối chiếu thành công."
+          ]
+        },
+        {
+          "chunk_key": "C52",
+          "grade": 1,
+          "topics": [],
+          "reason": "Conditional next-step guidance for unavailable documents/verification; no assertion that contradictions or escalation have occurred.",
+          "support_quotes": [
+            "Nếu dữ liệu đầu vào chưa thể đối chiếu, ghi rõ sai khác cần xử lý trước khi diễn giải tín hiệu. Nếu dữ liệu nhất quán nhưng thiếu chứng từ hoặc xác minh, đề xuất yêu cầu bổ sung với mục đích cụ thể. Nếu có bằng chứng mâu thuẫn hoặc cần thẩm quyền ngoài analyst, chuyển cấp kèm câu hỏi cho lead. Không áp dụng một đường xử lý tự động chỉ vì nhóm số tiền hoặc địa lý được chọn. Lựa chọn workflow là quyết định của người có thẩm quyền; brief chỉ mô tả các bước có điều kiện và giữ các điểm chưa biết."
+          ]
+        }
+      ]
+    }
+  ]
+}

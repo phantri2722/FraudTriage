@@ -22,9 +22,10 @@ docker compose run --rm simulator
 ```
 
 Bỏ download/trainer nếu đã có dataset và artifact/checksum tương thích.
-Configure giữ nguyên OpenAI key/credentials đã có trong .env, sinh giá trị còn thiếu.
-Để bật Copilot ở máy cá nhân, tự thêm `OPENAI_API_KEY` vào `.env` rồi chạy
-`docker compose up -d --wait indexer copilot-worker`. Không đưa khóa vào Git hoặc chat.
+Configure giữ nguyên credentials đã có trong .env, sinh giá trị còn thiếu.
+Copilot dùng Vertex AI trong project `fraudtriage`, không cần Gemini API key.
+VM dùng service account; chạy Python local có thể dùng tài khoản gcloud đã đăng nhập.
+Xem [cấu hình Vertex và đánh giá RAG](docs/rag-evaluation.md) trước khi chạy indexer.
 
 | Thành phần | Địa chỉ |
 | --- | --- |
@@ -75,7 +76,7 @@ Cases có claim/note/request_info/escalate/close; action cần expected_version 
 lý do. Close cần outcome, case escalated chỉ Lead đóng. Brief không sửa score,
 không đóng case và không tự xác nhận gian lận. Mọi quyết định có audit.
 
-## Auth, ML, OpenAI
+## Auth, ML, Vertex AI
 
 Dashboard đăng nhập analyst/lead, mật khẩu lấy từ .env (mặc định Analyst@123/Lead@123).
 Mật khẩu lưu salted PBKDF2; cookie HttpOnly tám giờ có CSRF/origin check. Đổi mật khẩu
@@ -90,8 +91,10 @@ API không cần mã bưu chính. Bản causal full-data đã đo AP 0,9365 và 
 0,9702 trên 555.719 dòng test; xem [đánh giá ML](docs/ml-evaluation.md).
 Thay đổi chưa được push/deploy. Các bảng lịch sử giữ nguyên số đo
 lịch sử theo protocol/artifact được ghi trong tài liệu đó.
-OpenAI dùng `gpt-4o-mini` để soạn Brief và `text-embedding-3-small` 768 chiều để tìm playbook;
+Vertex AI dùng `gemini-3.5-flash-lite` để soạn Brief và `gemini-embedding-2` 768 chiều để tìm playbook;
 playbook ở knowledge/playbook/. Brief giữ snapshot/prompt/citations/versions.
+Copilot giữ các nhóm đủ điều kiện theo quy tắc feature (tối đa năm), truy xuất theo từng nhóm và
+hợp nhất tối đa sáu chunk; xem [thiết kế retrieval và đánh giá](docs/llm-retrieval.md).
 Provider lỗi chỉ ảnh hưởng brief, không cản scoring/analyst.
 
 ## Migration và kiểm tra

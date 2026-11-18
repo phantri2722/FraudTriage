@@ -1,4 +1,4 @@
-"""Check projected OpenAI briefs from real services without logging credentials."""
+"""Check projected briefs from real services without logging credentials."""
 
 import json
 import os

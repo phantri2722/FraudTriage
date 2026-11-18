@@ -29,6 +29,7 @@ class Predictor:
         if self.artifact["feature_version"] not in {FEATURE_VERSION, LEGACY_VERSION}:
             raise ValueError("Incompatible feature version")
         self.supports_history = self.artifact["feature_version"] == FEATURE_VERSION
+        self.feature_version = self.artifact["feature_version"]
         self.version = self.artifact["model_version"]
         self.routing_version = self.artifact["routing_version"]
         self.thresholds = self.artifact["thresholds"]

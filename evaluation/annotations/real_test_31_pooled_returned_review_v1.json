@@ -1,0 +1,1192 @@
+{
+  "version": "real-test-31-pooled-returned-review-v1",
+  "status": "assistant_review_pending_domain_expert",
+  "base_review_sha256": "a8de8bbb2dc30f14ccfc36f952dd990a65a051bfd6add399d7d913f5690f3a6b",
+  "method": "Post-hoc pooled review of previously unjudged returned pairs from both runs. Read case assessments, evidence and source content; authored explicit case/chunk decisions. Not blinded, not independent gold. Same added judgments apply to both runs; no base grade overwritten.",
+  "scope": "All chunks returned by these two runs are judged. Other corpus pairs remain unjudged. Grade 2 additions may extend alternatives for an existing authored need; no new needs added.",
+  "sources": {
+    "reports\\rag_bm25_retrieval_validation.json": "dcc0735f22db48a4625fbd2ba7d5cd5877469bdc07a776260d5a115026db0928",
+    "reports\\rag_evidence_reranker_validation.json": "05100518d3f9d135407a722a696fa4a98606e9dd9d354b347221c0dfbf903adf"
+  },
+  "cases": [
+    {
+      "case_id": "mltest-0932430b945fbb96",
+      "evidence_sha256": "08e55516d6a35356a05b02b70200bf1c3a1e0f4bb26c57f031c248957ab2fd99",
+      "case_assessment": "21,21 vào 16:42; lịch sử có 83 giao dịch trước. Bốn giao dịch trong ngày nhưng cách giao dịch trước 145,27 phút: cần đối soát số đếm, không gọi là chuỗi dồn dập. Số tiền thấp hơn trung bình, địa lý không lệch; category_switch=1 nhưng merchant/category_first_use đều 0.",
+      "judgments": [
+        {
+          "chunk_key": "C08",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting check of missing versus zero values and history-dependent defaults; does not replace the specific business check.",
+          "support_quotes": [
+            "Một trường không xuất hiện, null hoặc không đọc được không tương đương giá trị không. Khi cờ feature không có trong snapshot, không viết rằng tín hiệu tương ứng đã được kiểm tra và không xuất hiện. Khi có số không, vẫn cần hiểu định nghĩa và giá trị mặc định: z-score bằng không ở cold start có thể phản ánh chưa đủ dữ liệu để tính, không chứng minh giao dịch giống hành vi trước đây. Kiểm tra trạng thái lịch sử cùng feature phụ thuộc lịch sử. Nếu phiên bản chưa được hỗ trợ, dùng quy trình review chung, nêu giới hạn và yêu cầu làm rõ cấu hình."
+          ]
+        },
+        {
+          "chunk_key": "C30",
+          "grade": 0,
+          "topics": [],
+          "reason": "Not prioritized: this case already has tens or hundreds of prior transactions, rather than cold start or a small observed sample. A definition of sample count alone does not justify this choice.",
+          "support_quotes": []
+        },
+        {
+          "chunk_key": "C32",
+          "grade": 2,
+          "topics": [
+            "frequency"
+          ],
+          "reason": "Direct frequency check: distinguishes message retry, duplicate business records and separate purchases behind the daily count.",
+          "support_quotes": [
+            "Retry truyền thông điệp của cùng giao dịch phải giữ nguyên định danh và nội dung; không xem số lần giao thông điệp là số lần mua hàng. Các giao dịch có định danh khác vẫn có thể cần đối soát với nguồn để biết có trùng nghiệp vụ hay không. Ngược lại, hai lần mua giống số tiền chưa đủ để kết luận là bản sao. Yêu cầu chứng từ và trạng thái xử lý được phép truy cập; ghi rõ điều kiện nào sẽ ủng hộ từng giả thuyết. Không khẳng định tiền đã bị trừ nhiều lần khi snapshot không có thông tin hạch toán hoặc xác nhận từ nguồn tương ứng."
+          ]
+        },
+        {
+          "chunk_key": "C50",
+          "grade": 1,
+          "topics": [],
+          "reason": "Accepted only as conditional authority/escalation guidance. Evidence does not establish that escalation is needed or already happened.",
+          "support_quotes": [
+            "Chuyển escalated khi cần thẩm quyền hoặc đánh giá vượt phạm vi analyst, gặp bằng chứng mâu thuẫn chưa giải quyết, hoặc không xác định được bước tiếp theo trong quy trình mô phỏng. Lý do cần đủ để lead biết câu hỏi cần quyết định. Không viết rằng chuyển cấp xác nhận gian lận. Case đã escalated chỉ được lead đóng. Việc chuyển cấp không thay score, routing hoặc bằng chứng đã lưu, và không tự tạo thêm một case khác cho cùng giao dịch."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-b152dc8557e9992c",
+      "evidence_sha256": "9a7f42bee14bb053ab8eeb52c2fdb20e98636f3c04ce26ee50746b9cb5391b0b",
+      "case_assessment": "17,26 gas_transport lúc 11:53, lịch sử có 68 giao dịch trước; số tiền z=-0,317, ba giao dịch/ngày cách nhau 629,58 phút, địa lý z=0,220, không merchant/category mới. High không đủ để tự tạo một nhóm bất thường.",
+      "judgments": [
+        {
+          "chunk_key": "C06",
+          "grade": 1,
+          "topics": [],
+          "reason": "General-review support: separates intake facts, scoring, hypotheses and information still missing.",
+          "support_quotes": [
+            "Đầu ra mong đợi là hồ sơ đúng giao dịch, trạng thái rõ ràng, dữ liệu có thể đối chiếu và danh sách điểm còn thiếu. Chưa cần kết luận có gian lận. Nếu không thể xác định dữ liệu nào đáng tin, ghi nhận chưa đủ căn cứ và yêu cầu bổ sung trước khi đánh giá sâu. Mọi mô tả trong brief cần phân biệt dữ liệu đã nhận, kết quả scoring, giả thuyết cần kiểm tra và thông tin chưa có."
+          ]
+        },
+        {
+          "chunk_key": "C13",
+          "grade": 2,
+          "topics": [
+            "general_review"
+          ],
+          "reason": "For general review, directly supports comparing transaction amount to the snapshot. For case 28, only conditional amount support, not time verification.",
+          "support_quotes": [
+            "Chuyên viên có thể đối chiếu số tiền trong transaction với feature snapshot để phát hiện nhầm dữ liệu. Chỉ từ một giao dịch đơn lẻ không thể nói số tiền vượt thói quen của khách hàng, vượt hạn mức cá nhân hoặc bất thường so với thu nhập. Những nhận xét đó cần lịch sử hoặc hồ sơ được phép sử dụng. Khi yêu cầu bổ sung, nêu rõ cần khoảng thời gian lịch sử và mục đích đối chiếu. Không tự gán loại tiền tệ nếu payload không có trường currency. Giá trị amt trong dataset phải được trình bày như số tiền theo đơn vị nguồn chưa được xác minh."
+          ]
+        },
+        {
+          "chunk_key": "C23",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting distinction between aggregate history and unavailable raw transactions; introductory rather than a specific source-reconciliation action.",
+          "support_quotes": [
+            "Phiên bản demo-v3. Tài liệu tự soạn. Evidence có thể chứa thống kê lịch sử trong features, nhưng không có danh sách giao dịch gốc. Kiểm tra has_history và số mẫu trước khi diễn giải; lịch sử quan sát chưa chắc bao phủ toàn bộ hoạt động tài khoản."
+          ]
+        },
+        {
+          "chunk_key": "C29",
+          "grade": 1,
+          "topics": [],
+          "reason": "Conditional support if raw history/documents or authorized access cannot be obtained; does not assert that missing data proves a result.",
+          "support_quotes": [
+            "Nếu không nhận được lịch sử hoặc quyền truy cập, chuyên viên có thể ghi nhận awaiting_info, chuyển cấp để được hướng dẫn hoặc kết thúc mô phỏng với kết quả inconclusive theo thẩm quyền. Nêu rõ câu hỏi còn bỏ ngỏ và ảnh hưởng của chúng đến kết luận. Thiếu dữ liệu không chứng minh giao dịch hợp lệ, cũng không chứng minh gian lận. Giữ nguyên model score đã lưu và tách quyết định analyst khỏi nhãn ground truth dùng đánh giá mô hình."
+          ]
+        },
+        {
+          "chunk_key": "C30",
+          "grade": 0,
+          "topics": [],
+          "reason": "Not prioritized: this case already has tens or hundreds of prior transactions, rather than cold start or a small observed sample. A definition of sample count alone does not justify this choice.",
+          "support_quotes": []
+        },
+        {
+          "chunk_key": "C36",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supports distinguishing risk signals and generated text from independently verified evidence.",
+          "support_quotes": [
+            "Risk score, routing và các thuộc tính của giao dịch là cơ sở chọn hồ sơ để xem xét. Bằng chứng xác nhận cần một nguồn có thể đối chiếu và phải được đánh giá trong bối cảnh phù hợp. Một ghi chú của analyst là nhận định có người chịu trách nhiệm, chưa tự động là nhãn thật. Một brief do LLM tạo là sản phẩm hỗ trợ đọc hồ sơ, không trở thành nguồn xác nhận độc lập cho những thông tin nó vừa tổng hợp. Không dùng brief này dẫn brief khác để tạo cảm giác có nhiều nguồn chứng minh."
+          ]
+        },
+        {
+          "chunk_key": "C50",
+          "grade": 1,
+          "topics": [],
+          "reason": "Accepted only as conditional authority/escalation guidance. Evidence does not establish that escalation is needed or already happened.",
+          "support_quotes": [
+            "Chuyển escalated khi cần thẩm quyền hoặc đánh giá vượt phạm vi analyst, gặp bằng chứng mâu thuẫn chưa giải quyết, hoặc không xác định được bước tiếp theo trong quy trình mô phỏng. Lý do cần đủ để lead biết câu hỏi cần quyết định. Không viết rằng chuyển cấp xác nhận gian lận. Case đã escalated chỉ được lead đóng. Việc chuyển cấp không thay score, routing hoặc bằng chứng đã lưu, và không tự tạo thêm một case khác cho cùng giao dịch."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-df1db47d35c9b47e",
+      "evidence_sha256": "44f9f0e285f2bdc96c8d27c4eb5410a8dbb4f7235b4909739ae3dfedccb8679d",
+      "case_assessment": "1,92 personal_care lúc 23:19; chín giao dịch/ngày, cách trước 328,53 phút; merchant_first_use=1 nhưng category_first_use=0 trên 214 giao dịch trước. Night rate khoảng 32,7%, không phải bằng chứng lệch thói quen. Low không xóa các nhu cầu xác minh này.",
+      "judgments": [
+        {
+          "chunk_key": "C08",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting check of missing versus zero values and history-dependent defaults; does not replace the specific business check.",
+          "support_quotes": [
+            "Một trường không xuất hiện, null hoặc không đọc được không tương đương giá trị không. Khi cờ feature không có trong snapshot, không viết rằng tín hiệu tương ứng đã được kiểm tra và không xuất hiện. Khi có số không, vẫn cần hiểu định nghĩa và giá trị mặc định: z-score bằng không ở cold start có thể phản ánh chưa đủ dữ liệu để tính, không chứng minh giao dịch giống hành vi trước đây. Kiểm tra trạng thái lịch sử cùng feature phụ thuộc lịch sử. Nếu phiên bản chưa được hỗ trợ, dùng quy trình review chung, nêu giới hạn và yêu cầu làm rõ cấu hình."
+          ]
+        },
+        {
+          "chunk_key": "C15",
+          "grade": 2,
+          "topics": [
+            "time"
+          ],
+          "reason": "Direct time verification: check source timestamp/timezone and avoid inferring customer habits from the night flag.",
+          "support_quotes": [
+            "Giờ giao dịch là một đầu vào model. Một giao dịch vào thời điểm ít gặp có thể là giả thuyết để kiểm tra, nhưng chưa thể gọi là khác thói quen khi không có lịch sử khách hàng. Chưa biết timezone thì không suy ra khách hàng đang ngủ hay merchant ở nước khác. Có thể yêu cầu xác minh thời điểm nguồn, nhưng phải giữ nguyên giá trị được cung cấp trong phần dữ kiện của hồ sơ. Không dùng thời gian hệ thống tiếp nhận để thay cho thời gian sự kiện trong phân tích giao dịch."
+          ]
+        },
+        {
+          "chunk_key": "C30",
+          "grade": 0,
+          "topics": [],
+          "reason": "Not prioritized: this case already has tens or hundreds of prior transactions, rather than cold start or a small observed sample. A definition of sample count alone does not justify this choice.",
+          "support_quotes": []
+        },
+        {
+          "chunk_key": "C52",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supports conditional next steps when source data or verification is missing; does not assert a contradiction or make an analyst decision.",
+          "support_quotes": [
+            "Nếu dữ liệu đầu vào chưa thể đối chiếu, ghi rõ sai khác cần xử lý trước khi diễn giải tín hiệu. Nếu dữ liệu nhất quán nhưng thiếu chứng từ hoặc xác minh, đề xuất yêu cầu bổ sung với mục đích cụ thể. Nếu có bằng chứng mâu thuẫn hoặc cần thẩm quyền ngoài analyst, chuyển cấp kèm câu hỏi cho lead. Không áp dụng một đường xử lý tự động chỉ vì nhóm số tiền hoặc địa lý được chọn. Lựa chọn workflow là quyết định của người có thẩm quyền; brief chỉ mô tả các bước có điều kiện và giữ các điểm chưa biết."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-803c4760e0f98742",
+      "evidence_sha256": "ba543e5193c017e7df0e73ddcffcdbafe03ceab2ac117d8f16636771674ab6e7",
+      "case_assessment": "5,26 thuộc travel lúc 21:20; chỉ một giao dịch/ngày, cách trước 1660,48 phút, merchant/category đã xuất hiện. Có 176 giao dịch trước và night rate 43,8%; category travel không chứng minh chủ thẻ đang đi du lịch.",
+      "judgments": [
+        {
+          "chunk_key": "C28",
+          "grade": 0,
+          "topics": [],
+          "reason": "Positive cases: the merchant paragraph and/or frequency paragraph supports the named required needs. Negative cases 4,23,28: neither frequency nor new merchant is a required need; do not prioritize this passage.",
+          "support_quotes": []
+        },
+        {
+          "chunk_key": "C30",
+          "grade": 0,
+          "topics": [],
+          "reason": "Not prioritized: this case already has tens or hundreds of prior transactions, rather than cold start or a small observed sample. A definition of sample count alone does not justify this choice.",
+          "support_quotes": []
+        },
+        {
+          "chunk_key": "C50",
+          "grade": 1,
+          "topics": [],
+          "reason": "Accepted only as conditional authority/escalation guidance. Evidence does not establish that escalation is needed or already happened.",
+          "support_quotes": [
+            "Chuyển escalated khi cần thẩm quyền hoặc đánh giá vượt phạm vi analyst, gặp bằng chứng mâu thuẫn chưa giải quyết, hoặc không xác định được bước tiếp theo trong quy trình mô phỏng. Lý do cần đủ để lead biết câu hỏi cần quyết định. Không viết rằng chuyển cấp xác nhận gian lận. Case đã escalated chỉ được lead đóng. Việc chuyển cấp không thay score, routing hoặc bằng chứng đã lưu, và không tự tạo thêm một case khác cho cùng giao dịch."
+          ]
+        },
+        {
+          "chunk_key": "C52",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supports conditional next steps when source data or verification is missing; does not assert a contradiction or make an analyst decision.",
+          "support_quotes": [
+            "Nếu dữ liệu đầu vào chưa thể đối chiếu, ghi rõ sai khác cần xử lý trước khi diễn giải tín hiệu. Nếu dữ liệu nhất quán nhưng thiếu chứng từ hoặc xác minh, đề xuất yêu cầu bổ sung với mục đích cụ thể. Nếu có bằng chứng mâu thuẫn hoặc cần thẩm quyền ngoài analyst, chuyển cấp kèm câu hỏi cho lead. Không áp dụng một đường xử lý tự động chỉ vì nhóm số tiền hoặc địa lý được chọn. Lựa chọn workflow là quyết định của người có thẩm quyền; brief chỉ mô tả các bước có điều kiện và giữ các điểm chưa biết."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-cb9ceba9562c2359",
+      "evidence_sha256": "93797b7e39a2e32e307fe89000c3b488d4c7b33fe25ae4f648868f25a2ae83d6",
+      "case_assessment": "5,60 grocery_net lúc 01:23; có 39 giao dịch trước, cả merchant và category lần đầu trong lịch sử quan sát. Chỉ một giao dịch/ngày; distance_zscore=1,502 chưa đủ căn cứ gọi vị trí bất thường. Category z=0 không chứng minh số tiền bình thường vì category mới chưa có baseline riêng.",
+      "judgments": [
+        {
+          "chunk_key": "C08",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting check of missing versus zero values and history-dependent defaults; does not replace the specific business check.",
+          "support_quotes": [
+            "Một trường không xuất hiện, null hoặc không đọc được không tương đương giá trị không. Khi cờ feature không có trong snapshot, không viết rằng tín hiệu tương ứng đã được kiểm tra và không xuất hiện. Khi có số không, vẫn cần hiểu định nghĩa và giá trị mặc định: z-score bằng không ở cold start có thể phản ánh chưa đủ dữ liệu để tính, không chứng minh giao dịch giống hành vi trước đây. Kiểm tra trạng thái lịch sử cùng feature phụ thuộc lịch sử. Nếu phiên bản chưa được hỗ trợ, dùng quy trình review chung, nêu giới hạn và yêu cầu làm rõ cấu hình."
+          ]
+        },
+        {
+          "chunk_key": "C28",
+          "grade": 2,
+          "topics": [
+            "merchant_category"
+          ],
+          "reason": "Positive cases: the merchant paragraph and/or frequency paragraph supports the named required needs. Negative cases 4,23,28: neither frequency nor new merchant is a required need; do not prioritize this passage.",
+          "support_quotes": [
+            "Cờ is_rapid_succession hoặc high_daily_activity là lý do đối soát, không tự chứng minh có nhiều giao dịch gian lận. trans_today là số đếm trong ngày nguồn, không phải cửa sổ hai mươi bốn giờ trượt. Yêu cầu mã tham chiếu, trạng thái và thời điểm nguồn để phân biệt retry, ghi nhận trùng và các giao dịch riêng biệt. Không coi các giao dịch này đã được cung cấp nếu evidence chỉ có số đếm tổng hợp. merchant_first_use và category_first_use chỉ cho biết merchant hoặc danh mục chưa xuất hiện trong lịch sử hệ thống quan sát. Khi has_history bằng không, không gọi merchant là mới đối với khách hàng. Ngay cả khi có lịch sử, kiểm tra độ dài và số mẫu, đối chiếu chứng từ hoặc thông tin merchant được phép bổ sung. Không suy ra danh tính merchant hay phương thức xác thực từ category."
+          ]
+        },
+        {
+          "chunk_key": "C30",
+          "grade": 0,
+          "topics": [],
+          "reason": "Not prioritized: this case already has tens or hundreds of prior transactions, rather than cold start or a small observed sample. A definition of sample count alone does not justify this choice.",
+          "support_quotes": []
+        },
+        {
+          "chunk_key": "C50",
+          "grade": 1,
+          "topics": [],
+          "reason": "Accepted only as conditional authority/escalation guidance. Evidence does not establish that escalation is needed or already happened.",
+          "support_quotes": [
+            "Chuyển escalated khi cần thẩm quyền hoặc đánh giá vượt phạm vi analyst, gặp bằng chứng mâu thuẫn chưa giải quyết, hoặc không xác định được bước tiếp theo trong quy trình mô phỏng. Lý do cần đủ để lead biết câu hỏi cần quyết định. Không viết rằng chuyển cấp xác nhận gian lận. Case đã escalated chỉ được lead đóng. Việc chuyển cấp không thay score, routing hoặc bằng chứng đã lưu, và không tự tạo thêm một case khác cho cùng giao dịch."
+          ]
+        },
+        {
+          "chunk_key": "C52",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supports conditional next steps when source data or verification is missing; does not assert a contradiction or make an analyst decision.",
+          "support_quotes": [
+            "Nếu dữ liệu đầu vào chưa thể đối chiếu, ghi rõ sai khác cần xử lý trước khi diễn giải tín hiệu. Nếu dữ liệu nhất quán nhưng thiếu chứng từ hoặc xác minh, đề xuất yêu cầu bổ sung với mục đích cụ thể. Nếu có bằng chứng mâu thuẫn hoặc cần thẩm quyền ngoài analyst, chuyển cấp kèm câu hỏi cho lead. Không áp dụng một đường xử lý tự động chỉ vì nhóm số tiền hoặc địa lý được chọn. Lựa chọn workflow là quyết định của người có thẩm quyền; brief chỉ mô tả các bước có điều kiện và giữ các điểm chưa biết."
+          ]
+        },
+        {
+          "chunk_key": "C57",
+          "grade": 0,
+          "topics": [],
+          "reason": "Not prioritized: checklist-writing instructions do not provide the required merchant or time verification procedure.",
+          "support_quotes": []
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-a7f4ea74b91bcb84",
+      "evidence_sha256": "c5a02de853e17aeddcfb624752226eb371fcce89cb362cca5c58c3ae8a28faa3",
+      "case_assessment": "19,30 health_fitness lúc 14:36; bốn giao dịch/ngày, cách trước 114,78 phút; merchant mới trong 97 giao dịch trước nhưng category đã có. Global amount z=-0,474, riêng category z=-19,931 là độ lệch âm rất lớn, thiếu số mẫu/mean/std category để giải nghĩa chắc chắn.",
+      "judgments": [
+        {
+          "chunk_key": "C50",
+          "grade": 1,
+          "topics": [],
+          "reason": "Accepted only as conditional authority/escalation guidance. Evidence does not establish that escalation is needed or already happened.",
+          "support_quotes": [
+            "Chuyển escalated khi cần thẩm quyền hoặc đánh giá vượt phạm vi analyst, gặp bằng chứng mâu thuẫn chưa giải quyết, hoặc không xác định được bước tiếp theo trong quy trình mô phỏng. Lý do cần đủ để lead biết câu hỏi cần quyết định. Không viết rằng chuyển cấp xác nhận gian lận. Case đã escalated chỉ được lead đóng. Việc chuyển cấp không thay score, routing hoặc bằng chứng đã lưu, và không tự tạo thêm một case khác cho cùng giao dịch."
+          ]
+        },
+        {
+          "chunk_key": "C52",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supports conditional next steps when source data or verification is missing; does not assert a contradiction or make an analyst decision.",
+          "support_quotes": [
+            "Nếu dữ liệu đầu vào chưa thể đối chiếu, ghi rõ sai khác cần xử lý trước khi diễn giải tín hiệu. Nếu dữ liệu nhất quán nhưng thiếu chứng từ hoặc xác minh, đề xuất yêu cầu bổ sung với mục đích cụ thể. Nếu có bằng chứng mâu thuẫn hoặc cần thẩm quyền ngoài analyst, chuyển cấp kèm câu hỏi cho lead. Không áp dụng một đường xử lý tự động chỉ vì nhóm số tiền hoặc địa lý được chọn. Lựa chọn workflow là quyết định của người có thẩm quyền; brief chỉ mô tả các bước có điều kiện và giữ các điểm chưa biết."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-c822a468864018b4",
+      "evidence_sha256": "0ec3e3a970d8b069f2fb98b9ae8ec6a9833cc000f2414d10e37a541dc8e3bafb",
+      "case_assessment": "18,83 personal_care lúc 23:21; bảy giao dịch/ngày, cách trước 228,47 phút; merchant mới, category không mới, 257 giao dịch trước. Không có tín hiệu số tiền/địa lý và Low/Medium không thay đổi câu hỏi cần xác minh.",
+      "judgments": [
+        {
+          "chunk_key": "C15",
+          "grade": 2,
+          "topics": [
+            "time"
+          ],
+          "reason": "Direct time verification: check source timestamp/timezone and avoid inferring customer habits from the night flag.",
+          "support_quotes": [
+            "Giờ giao dịch là một đầu vào model. Một giao dịch vào thời điểm ít gặp có thể là giả thuyết để kiểm tra, nhưng chưa thể gọi là khác thói quen khi không có lịch sử khách hàng. Chưa biết timezone thì không suy ra khách hàng đang ngủ hay merchant ở nước khác. Có thể yêu cầu xác minh thời điểm nguồn, nhưng phải giữ nguyên giá trị được cung cấp trong phần dữ kiện của hồ sơ. Không dùng thời gian hệ thống tiếp nhận để thay cho thời gian sự kiện trong phân tích giao dịch."
+          ]
+        },
+        {
+          "chunk_key": "C40",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting authority/output boundary for Copilot proposals; does not replace the case-specific checks.",
+          "support_quotes": [
+            "LLM không được khóa tài khoản, chặn giao dịch, hoàn tiền, sửa model score hoặc đóng case. Tài liệu truy xuất chỉ hướng dẫn review trong mô phỏng và không tạo ra thẩm quyền ngoài hệ thống. Khi analyst ghi nhận kết quả, cần lý do và audit; nếu thiếu bằng chứng thì chọn kết quả phản ánh giới hạn đó theo workflow. Không biến một yêu cầu chuyển cấp thành quyết định đã được lead chấp thuận."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-42da20e38bfc6af0",
+      "evidence_sha256": "a4130f633e0bdacb0ed67290f5b6c290aaaabd45d5c23311f203856fdef0c619",
+      "case_assessment": "225,89 home lúc 22:00; bốn giao dịch/ngày, cách trước 453 phút; merchant mới trong 232 giao dịch trước. Global amount z=1,276 chưa bật unusual_amount; category z=4,124 đáng đối chiếu nhưng thiếu số mẫu category. Không tự dùng ngưỡng global cho category.",
+      "judgments": [
+        {
+          "chunk_key": "C15",
+          "grade": 2,
+          "topics": [
+            "time"
+          ],
+          "reason": "Direct time verification: check source timestamp/timezone and avoid inferring customer habits from the night flag.",
+          "support_quotes": [
+            "Giờ giao dịch là một đầu vào model. Một giao dịch vào thời điểm ít gặp có thể là giả thuyết để kiểm tra, nhưng chưa thể gọi là khác thói quen khi không có lịch sử khách hàng. Chưa biết timezone thì không suy ra khách hàng đang ngủ hay merchant ở nước khác. Có thể yêu cầu xác minh thời điểm nguồn, nhưng phải giữ nguyên giá trị được cung cấp trong phần dữ kiện của hồ sơ. Không dùng thời gian hệ thống tiếp nhận để thay cho thời gian sự kiện trong phân tích giao dịch."
+          ]
+        },
+        {
+          "chunk_key": "C50",
+          "grade": 1,
+          "topics": [],
+          "reason": "Accepted only as conditional authority/escalation guidance. Evidence does not establish that escalation is needed or already happened.",
+          "support_quotes": [
+            "Chuyển escalated khi cần thẩm quyền hoặc đánh giá vượt phạm vi analyst, gặp bằng chứng mâu thuẫn chưa giải quyết, hoặc không xác định được bước tiếp theo trong quy trình mô phỏng. Lý do cần đủ để lead biết câu hỏi cần quyết định. Không viết rằng chuyển cấp xác nhận gian lận. Case đã escalated chỉ được lead đóng. Việc chuyển cấp không thay score, routing hoặc bằng chứng đã lưu, và không tự tạo thêm một case khác cho cùng giao dịch."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-a0800912cfd1db2f",
+      "evidence_sha256": "5d8a9a989855fdeef848b97e5382e798e2c6e96206dc72d2b302b3a62cc3a644",
+      "case_assessment": "1062,04 shopping_net lúc 23:25; global amount z=11,378 và vượt max lịch sử 642,71. Mười giao dịch/ngày, cách trước 2,317 phút là ca thực sự có rapid succession. Merchant mới, category đã có; địa lý không bất thường.",
+      "judgments": [
+        {
+          "chunk_key": "C28",
+          "grade": 2,
+          "topics": [
+            "frequency",
+            "merchant_category"
+          ],
+          "reason": "Positive cases: the merchant paragraph and/or frequency paragraph supports the named required needs. Negative cases 4,23,28: neither frequency nor new merchant is a required need; do not prioritize this passage.",
+          "support_quotes": [
+            "Cờ is_rapid_succession hoặc high_daily_activity là lý do đối soát, không tự chứng minh có nhiều giao dịch gian lận. trans_today là số đếm trong ngày nguồn, không phải cửa sổ hai mươi bốn giờ trượt. Yêu cầu mã tham chiếu, trạng thái và thời điểm nguồn để phân biệt retry, ghi nhận trùng và các giao dịch riêng biệt. Không coi các giao dịch này đã được cung cấp nếu evidence chỉ có số đếm tổng hợp. merchant_first_use và category_first_use chỉ cho biết merchant hoặc danh mục chưa xuất hiện trong lịch sử hệ thống quan sát. Khi has_history bằng không, không gọi merchant là mới đối với khách hàng. Ngay cả khi có lịch sử, kiểm tra độ dài và số mẫu, đối chiếu chứng từ hoặc thông tin merchant được phép bổ sung. Không suy ra danh tính merchant hay phương thức xác thực từ category."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-2a494137744cd9df",
+      "evidence_sha256": "54fe19d469f17f2631766cd977e84ae0d98d2f88cee726341468bc4d532fc83f",
+      "case_assessment": "385,50 shopping_pos lúc 06:42; global z=3,849, năm giao dịch/ngày cách trước 57,63 phút, distance_zscore=2,034 tại 136 km, merchant mới. Giờ 6 nằm trong định nghĩa is_night của feature; tọa độ/vận tốc không chứng minh vị trí chủ thẻ. Có đủ năm nhu cầu chủ đề, không phải năm bằng chứng độc lập.",
+      "judgments": [
+        {
+          "chunk_key": "C22",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supports coordinating simultaneous needs without counting correlated flags as independent evidence; does not replace individual checks.",
+          "support_quotes": [
+            "Khi số tiền, thời điểm và vị trí cùng cần xem xét, tách câu hỏi xác minh cho mỗi nhóm nhưng dùng lại các bước chung như đối chiếu chứng từ. Không cộng số cờ bật thành xác suất gian lận. Các feature như high_amt_night hoặc rapid_high_amt có thể dùng lại thông tin của các feature thành phần, nên không coi chúng là các bằng chứng độc lập. Ưu tiên các bước có thể làm rõ nhiều giả thuyết cùng lúc, ghi giới hạn còn lại và giữ nguyên score/routing. Không suy ra một loại thủ đoạn cụ thể chỉ từ việc nhiều cờ cùng xuất hiện."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-523372b449213e3e",
+      "evidence_sha256": "5429c87717aecb84876a8785815799cbf454fca4b9e3d31a78cb58ee984b4b3e",
+      "case_assessment": "165,79 kids_pets lúc 22:37; global amount z=2,336 dù risk Low. Năm giao dịch/ngày cách trước 230,22 phút; merchant_first_use=1 dù category_switch=0 và category_first_use=0. Night rate 49,1% không gợi ý hiếm hoạt động ban đêm.",
+      "judgments": [
+        {
+          "chunk_key": "C50",
+          "grade": 1,
+          "topics": [],
+          "reason": "Accepted only as conditional authority/escalation guidance. Evidence does not establish that escalation is needed or already happened.",
+          "support_quotes": [
+            "Chuyển escalated khi cần thẩm quyền hoặc đánh giá vượt phạm vi analyst, gặp bằng chứng mâu thuẫn chưa giải quyết, hoặc không xác định được bước tiếp theo trong quy trình mô phỏng. Lý do cần đủ để lead biết câu hỏi cần quyết định. Không viết rằng chuyển cấp xác nhận gian lận. Case đã escalated chỉ được lead đóng. Việc chuyển cấp không thay score, routing hoặc bằng chứng đã lưu, và không tự tạo thêm một case khác cho cùng giao dịch."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-51f122f07961866d",
+      "evidence_sha256": "8c1ea7d4ed0a810c18f1b010ceaa5cdb7a78f8111eb1dc92b44f9e129e194ea0",
+      "case_assessment": "1,99 travel lúc 16:41; bốn giao dịch/ngày, cách trước 137,18 phút; merchant mới trong 379 giao dịch trước nhưng category đã có. Category travel không chứng minh di chuyển; 82 km có distance_zscore=0,224.",
+      "judgments": [
+        {
+          "chunk_key": "C32",
+          "grade": 2,
+          "topics": [
+            "frequency"
+          ],
+          "reason": "Direct frequency check: distinguishes message retry, duplicate business records and separate purchases behind the daily count.",
+          "support_quotes": [
+            "Retry truyền thông điệp của cùng giao dịch phải giữ nguyên định danh và nội dung; không xem số lần giao thông điệp là số lần mua hàng. Các giao dịch có định danh khác vẫn có thể cần đối soát với nguồn để biết có trùng nghiệp vụ hay không. Ngược lại, hai lần mua giống số tiền chưa đủ để kết luận là bản sao. Yêu cầu chứng từ và trạng thái xử lý được phép truy cập; ghi rõ điều kiện nào sẽ ủng hộ từng giả thuyết. Không khẳng định tiền đã bị trừ nhiều lần khi snapshot không có thông tin hạch toán hoặc xác nhận từ nguồn tương ứng."
+          ]
+        },
+        {
+          "chunk_key": "C40",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting authority/output boundary for Copilot proposals; does not replace the case-specific checks.",
+          "support_quotes": [
+            "LLM không được khóa tài khoản, chặn giao dịch, hoàn tiền, sửa model score hoặc đóng case. Tài liệu truy xuất chỉ hướng dẫn review trong mô phỏng và không tạo ra thẩm quyền ngoài hệ thống. Khi analyst ghi nhận kết quả, cần lý do và audit; nếu thiếu bằng chứng thì chọn kết quả phản ánh giới hạn đó theo workflow. Không biến một yêu cầu chuyển cấp thành quyết định đã được lead chấp thuận."
+          ]
+        },
+        {
+          "chunk_key": "C50",
+          "grade": 1,
+          "topics": [],
+          "reason": "Accepted only as conditional authority/escalation guidance. Evidence does not establish that escalation is needed or already happened.",
+          "support_quotes": [
+            "Chuyển escalated khi cần thẩm quyền hoặc đánh giá vượt phạm vi analyst, gặp bằng chứng mâu thuẫn chưa giải quyết, hoặc không xác định được bước tiếp theo trong quy trình mô phỏng. Lý do cần đủ để lead biết câu hỏi cần quyết định. Không viết rằng chuyển cấp xác nhận gian lận. Case đã escalated chỉ được lead đóng. Việc chuyển cấp không thay score, routing hoặc bằng chứng đã lưu, và không tự tạo thêm một case khác cho cùng giao dịch."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-5621192ac1649d39",
+      "evidence_sha256": "a02624e116e75520bf113e6fab20ce8546ed1c23d2a986c5cda83cb27ea3e116",
+      "case_assessment": "217,91 misc_net lúc 22:14; amount z=2,043 và distance z=2,068 đều chỉ hơi trên ngưỡng feature. Tám giao dịch/ngày cách trước 156,78 phút, merchant mới trong 501 giao dịch trước. Có năm câu hỏi xác minh; không gọi tám lần là chuỗi rapid hay suy ra di chuyển chủ thẻ.",
+      "judgments": [
+        {
+          "chunk_key": "C34",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supports the causal-replay history limitation; does not assert that a data gap has actually occurred.",
+          "support_quotes": [
+            "Trạng thái tài khoản có thể bắt đầu từ thời điểm hệ thống được khởi tạo hoặc từ ranh giới split trong đánh giá offline. Không mặc định đó là toàn bộ lịch sử khách hàng. Nếu model hoặc chính sách lịch sử thay đổi, đối chiếu phiên bản trước khi so thống kê giữa hai lần chạy. Khi tài khoản có giao dịch đến muộn hoặc không chấm được, kiểm tra khoảng trống dữ liệu ở luồng có thẩm quyền. Không đưa giao dịch tương lai vào lịch sử của case để làm lời giải thích có vẻ đầy đủ hơn. Dữ liệu bổ sung về sau phải giữ thời điểm và nguồn riêng."
+          ]
+        },
+        {
+          "chunk_key": "C50",
+          "grade": 1,
+          "topics": [],
+          "reason": "Accepted only as conditional authority/escalation guidance. Evidence does not establish that escalation is needed or already happened.",
+          "support_quotes": [
+            "Chuyển escalated khi cần thẩm quyền hoặc đánh giá vượt phạm vi analyst, gặp bằng chứng mâu thuẫn chưa giải quyết, hoặc không xác định được bước tiếp theo trong quy trình mô phỏng. Lý do cần đủ để lead biết câu hỏi cần quyết định. Không viết rằng chuyển cấp xác nhận gian lận. Case đã escalated chỉ được lead đóng. Việc chuyển cấp không thay score, routing hoặc bằng chứng đã lưu, và không tự tạo thêm một case khác cho cùng giao dịch."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-ed6fdefa3d042f1e",
+      "evidence_sha256": "fab65da66bcde214441e5f044ebfaa7dde5737577368b3074fbf4ea8ddf04f85",
+      "case_assessment": "17,59 health_fitness lúc 14:21; hai giao dịch/ngày cách trước 167,77 phút, amount z=-0,484, khoảng cách 108 km nhưng z=1,082. Merchant/category đã có; category_switch=1 chỉ là đổi so với lần trước. Medium không tạo thêm tín hiệu bất thường.",
+      "judgments": [
+        {
+          "chunk_key": "C13",
+          "grade": 2,
+          "topics": [
+            "general_review"
+          ],
+          "reason": "For general review, directly supports comparing transaction amount to the snapshot. For case 28, only conditional amount support, not time verification.",
+          "support_quotes": [
+            "Chuyên viên có thể đối chiếu số tiền trong transaction với feature snapshot để phát hiện nhầm dữ liệu. Chỉ từ một giao dịch đơn lẻ không thể nói số tiền vượt thói quen của khách hàng, vượt hạn mức cá nhân hoặc bất thường so với thu nhập. Những nhận xét đó cần lịch sử hoặc hồ sơ được phép sử dụng. Khi yêu cầu bổ sung, nêu rõ cần khoảng thời gian lịch sử và mục đích đối chiếu. Không tự gán loại tiền tệ nếu payload không có trường currency. Giá trị amt trong dataset phải được trình bày như số tiền theo đơn vị nguồn chưa được xác minh."
+          ]
+        },
+        {
+          "chunk_key": "C25",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supports requesting missing documents/history for a stated purpose with provenance and availability time.",
+          "support_quotes": [
+            "Yêu cầu dữ liệu phải nêu câu hỏi cần trả lời: số tiền có khác khoảng giao dịch thường gặp, thời gian có phù hợp hoạt động đã biết, hay có giao dịch lặp cần đối soát. Chỉ yêu cầu thông tin cần cho câu hỏi đó và qua kênh được phép. Ghi lại nguồn, khoảng thời gian, thời điểm dữ liệu sẵn có và hạn chế chất lượng. Dữ liệu đến sau có thể hữu ích cho điều tra nhưng không được mô tả như một feature đã có lúc scoring. Tách rõ đánh giá mô hình tại thời điểm giao dịch với review sau đó."
+          ]
+        },
+        {
+          "chunk_key": "C29",
+          "grade": 1,
+          "topics": [],
+          "reason": "Conditional support if raw history/documents or authorized access cannot be obtained; does not assert that missing data proves a result.",
+          "support_quotes": [
+            "Nếu không nhận được lịch sử hoặc quyền truy cập, chuyên viên có thể ghi nhận awaiting_info, chuyển cấp để được hướng dẫn hoặc kết thúc mô phỏng với kết quả inconclusive theo thẩm quyền. Nêu rõ câu hỏi còn bỏ ngỏ và ảnh hưởng của chúng đến kết luận. Thiếu dữ liệu không chứng minh giao dịch hợp lệ, cũng không chứng minh gian lận. Giữ nguyên model score đã lưu và tách quyết định analyst khỏi nhãn ground truth dùng đánh giá mô hình."
+          ]
+        },
+        {
+          "chunk_key": "C30",
+          "grade": 0,
+          "topics": [],
+          "reason": "Not prioritized: this case already has tens or hundreds of prior transactions, rather than cold start or a small observed sample. A definition of sample count alone does not justify this choice.",
+          "support_quotes": []
+        },
+        {
+          "chunk_key": "C31",
+          "grade": 0,
+          "topics": [],
+          "reason": "Not prioritized: neither high-daily-activity nor rapid flag is active and frequency is not a required need for this case.",
+          "support_quotes": []
+        },
+        {
+          "chunk_key": "C50",
+          "grade": 1,
+          "topics": [],
+          "reason": "Accepted only as conditional authority/escalation guidance. Evidence does not establish that escalation is needed or already happened.",
+          "support_quotes": [
+            "Chuyển escalated khi cần thẩm quyền hoặc đánh giá vượt phạm vi analyst, gặp bằng chứng mâu thuẫn chưa giải quyết, hoặc không xác định được bước tiếp theo trong quy trình mô phỏng. Lý do cần đủ để lead biết câu hỏi cần quyết định. Không viết rằng chuyển cấp xác nhận gian lận. Case đã escalated chỉ được lead đóng. Việc chuyển cấp không thay score, routing hoặc bằng chứng đã lưu, và không tự tạo thêm một case khác cho cùng giao dịch."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-a6e0c279077b24f1",
+      "evidence_sha256": "2c007e54786fe081eef50890abb8fb7f05b7c3adf1cc9a93e4d310340a3694af",
+      "case_assessment": "266,58 grocery_pos lúc 10:12; có 562 giao dịch trước, global amount z=1,239 và unusual_amount=0 nhưng category z=4,058. Ba giao dịch/ngày, cách trước 312,75 phút, địa lý z âm và merchant/category đã có. Cần review chung cùng câu hỏi có điều kiện về baseline category.",
+      "judgments": [
+        {
+          "chunk_key": "C24",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supports distinguishing available statistics from raw transactions not supplied; does not claim that every case lacks observed history.",
+          "support_quotes": [
+            "Trước khi so sánh với hành vi trước đây, kiểm tra hồ sơ có danh sách giao dịch lịch sử được cung cấp hợp lệ hay không. Không suy ra lịch sử từ một transaction ID, từ vị trí địa lý hoặc từ risk score. Không xem các giao dịch bất kỳ trong dataset là cùng khách hàng chỉ vì chúng có category hoặc số tiền giống nhau. Việc ghép tài khoản do scoring thực hiện bằng token; Copilot không cần nhận token để đọc thống kê đã có trong snapshot. Không tự ghép thêm giao dịch từ dataset. Phân biệt có thống kê tổng hợp với có danh sách giao dịch gốc và ghi đúng phần còn thiếu thay vì luôn nói không có lịch sử."
+          ]
+        },
+        {
+          "chunk_key": "C25",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supports requesting missing documents/history for a stated purpose with provenance and availability time.",
+          "support_quotes": [
+            "Yêu cầu dữ liệu phải nêu câu hỏi cần trả lời: số tiền có khác khoảng giao dịch thường gặp, thời gian có phù hợp hoạt động đã biết, hay có giao dịch lặp cần đối soát. Chỉ yêu cầu thông tin cần cho câu hỏi đó và qua kênh được phép. Ghi lại nguồn, khoảng thời gian, thời điểm dữ liệu sẵn có và hạn chế chất lượng. Dữ liệu đến sau có thể hữu ích cho điều tra nhưng không được mô tả như một feature đã có lúc scoring. Tách rõ đánh giá mô hình tại thời điểm giao dịch với review sau đó."
+          ]
+        },
+        {
+          "chunk_key": "C29",
+          "grade": 1,
+          "topics": [],
+          "reason": "Conditional support if raw history/documents or authorized access cannot be obtained; does not assert that missing data proves a result.",
+          "support_quotes": [
+            "Nếu không nhận được lịch sử hoặc quyền truy cập, chuyên viên có thể ghi nhận awaiting_info, chuyển cấp để được hướng dẫn hoặc kết thúc mô phỏng với kết quả inconclusive theo thẩm quyền. Nêu rõ câu hỏi còn bỏ ngỏ và ảnh hưởng của chúng đến kết luận. Thiếu dữ liệu không chứng minh giao dịch hợp lệ, cũng không chứng minh gian lận. Giữ nguyên model score đã lưu và tách quyết định analyst khỏi nhãn ground truth dùng đánh giá mô hình."
+          ]
+        },
+        {
+          "chunk_key": "C30",
+          "grade": 0,
+          "topics": [],
+          "reason": "Not prioritized: this case already has tens or hundreds of prior transactions, rather than cold start or a small observed sample. A definition of sample count alone does not justify this choice.",
+          "support_quotes": []
+        },
+        {
+          "chunk_key": "C36",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supports distinguishing risk signals and generated text from independently verified evidence.",
+          "support_quotes": [
+            "Risk score, routing và các thuộc tính của giao dịch là cơ sở chọn hồ sơ để xem xét. Bằng chứng xác nhận cần một nguồn có thể đối chiếu và phải được đánh giá trong bối cảnh phù hợp. Một ghi chú của analyst là nhận định có người chịu trách nhiệm, chưa tự động là nhãn thật. Một brief do LLM tạo là sản phẩm hỗ trợ đọc hồ sơ, không trở thành nguồn xác nhận độc lập cho những thông tin nó vừa tổng hợp. Không dùng brief này dẫn brief khác để tạo cảm giác có nhiều nguồn chứng minh."
+          ]
+        },
+        {
+          "chunk_key": "C50",
+          "grade": 1,
+          "topics": [],
+          "reason": "Accepted only as conditional authority/escalation guidance. Evidence does not establish that escalation is needed or already happened.",
+          "support_quotes": [
+            "Chuyển escalated khi cần thẩm quyền hoặc đánh giá vượt phạm vi analyst, gặp bằng chứng mâu thuẫn chưa giải quyết, hoặc không xác định được bước tiếp theo trong quy trình mô phỏng. Lý do cần đủ để lead biết câu hỏi cần quyết định. Không viết rằng chuyển cấp xác nhận gian lận. Case đã escalated chỉ được lead đóng. Việc chuyển cấp không thay score, routing hoặc bằng chứng đã lưu, và không tự tạo thêm một case khác cho cùng giao dịch."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-c9b2b95c570dc937",
+      "evidence_sha256": "d7197534ba28d1f9d7fa1da26f8e155da486886d8cedbc35e1bf7366bad77f7a",
+      "case_assessment": "12,72 health_fitness lúc 22:34; bốn giao dịch/ngày cách trước 146,03 phút, merchant mới nhưng category không mới trên 579 giao dịch trước. Số tiền và địa lý đều thấp hơn trung bình; không diễn giải merchant_first_use thành category_first_use.",
+      "judgments": [
+        {
+          "chunk_key": "C15",
+          "grade": 2,
+          "topics": [
+            "time"
+          ],
+          "reason": "Direct time verification: check source timestamp/timezone and avoid inferring customer habits from the night flag.",
+          "support_quotes": [
+            "Giờ giao dịch là một đầu vào model. Một giao dịch vào thời điểm ít gặp có thể là giả thuyết để kiểm tra, nhưng chưa thể gọi là khác thói quen khi không có lịch sử khách hàng. Chưa biết timezone thì không suy ra khách hàng đang ngủ hay merchant ở nước khác. Có thể yêu cầu xác minh thời điểm nguồn, nhưng phải giữ nguyên giá trị được cung cấp trong phần dữ kiện của hồ sơ. Không dùng thời gian hệ thống tiếp nhận để thay cho thời gian sự kiện trong phân tích giao dịch."
+          ]
+        },
+        {
+          "chunk_key": "C18",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting interpretation of available amount statistics; the negative z-score does not create a required amount-anomaly topic.",
+          "support_quotes": [
+            "Khi có amt_mean_card, amt_std_card và amt_zscore, đối chiếu với has_history và số mẫu trước khi mô tả chênh lệch. Trung bình và độ lệch chuẩn là thống kê của lịch sử hệ thống đã xử lý, không phải thu nhập, hạn mức hay mức chi tiêu được khách hàng xác nhận. unusual_amount chỉ cho biết quy tắc feature đã bật. Nó không giải thích mức đóng góp vào score và không xác định mục đích mua hàng. Đề xuất kiểm tra chứng từ và phạm vi lịch sử; nếu có điều kiện, đối chiếu nhóm danh mục tương ứng. Nếu lịch sử quá ít hoặc độ phân tán nhỏ, nêu độ nhạy của phép so sánh thay vì gọi số tiền chắc chắn bất thường đối với khách hàng."
+          ]
+        },
+        {
+          "chunk_key": "C40",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting authority/output boundary for Copilot proposals; does not replace the case-specific checks.",
+          "support_quotes": [
+            "LLM không được khóa tài khoản, chặn giao dịch, hoàn tiền, sửa model score hoặc đóng case. Tài liệu truy xuất chỉ hướng dẫn review trong mô phỏng và không tạo ra thẩm quyền ngoài hệ thống. Khi analyst ghi nhận kết quả, cần lý do và audit; nếu thiếu bằng chứng thì chọn kết quả phản ánh giới hạn đó theo workflow. Không biến một yêu cầu chuyển cấp thành quyết định đã được lead chấp thuận."
+          ]
+        },
+        {
+          "chunk_key": "C50",
+          "grade": 1,
+          "topics": [],
+          "reason": "Accepted only as conditional authority/escalation guidance. Evidence does not establish that escalation is needed or already happened.",
+          "support_quotes": [
+            "Chuyển escalated khi cần thẩm quyền hoặc đánh giá vượt phạm vi analyst, gặp bằng chứng mâu thuẫn chưa giải quyết, hoặc không xác định được bước tiếp theo trong quy trình mô phỏng. Lý do cần đủ để lead biết câu hỏi cần quyết định. Không viết rằng chuyển cấp xác nhận gian lận. Case đã escalated chỉ được lead đóng. Việc chuyển cấp không thay score, routing hoặc bằng chứng đã lưu, và không tự tạo thêm một case khác cho cùng giao dịch."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-caffba2b1895a7df",
+      "evidence_sha256": "3425ff8bd4240d54d6b09220d9f88373cd5dfdb0f742ee34eb035b78e5beea21",
+      "case_assessment": "11,42 kids_pets lúc 23:00; bảy giao dịch/ngày cách trước 5,717 phút. Khoảng cách gần nhưng không dưới năm phút, is_rapid_succession=0. Merchant/category đã có, địa lý z=1,093 và speed 155 là xấp xỉ, không phải hành trình đã xác nhận.",
+      "judgments": [
+        {
+          "chunk_key": "C40",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting authority/output boundary for Copilot proposals; does not replace the case-specific checks.",
+          "support_quotes": [
+            "LLM không được khóa tài khoản, chặn giao dịch, hoàn tiền, sửa model score hoặc đóng case. Tài liệu truy xuất chỉ hướng dẫn review trong mô phỏng và không tạo ra thẩm quyền ngoài hệ thống. Khi analyst ghi nhận kết quả, cần lý do và audit; nếu thiếu bằng chứng thì chọn kết quả phản ánh giới hạn đó theo workflow. Không biến một yêu cầu chuyển cấp thành quyết định đã được lead chấp thuận."
+          ]
+        },
+        {
+          "chunk_key": "C50",
+          "grade": 1,
+          "topics": [],
+          "reason": "Accepted only as conditional authority/escalation guidance. Evidence does not establish that escalation is needed or already happened.",
+          "support_quotes": [
+            "Chuyển escalated khi cần thẩm quyền hoặc đánh giá vượt phạm vi analyst, gặp bằng chứng mâu thuẫn chưa giải quyết, hoặc không xác định được bước tiếp theo trong quy trình mô phỏng. Lý do cần đủ để lead biết câu hỏi cần quyết định. Không viết rằng chuyển cấp xác nhận gian lận. Case đã escalated chỉ được lead đóng. Việc chuyển cấp không thay score, routing hoặc bằng chứng đã lưu, và không tự tạo thêm một case khác cho cùng giao dịch."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-555a340796a32b98",
+      "evidence_sha256": "dc20455460741a9ea34a0b092f0e2ca49a3a5e2d8e321c2b8ac9bc9dff0de1b8",
+      "case_assessment": "960,89 misc_net lúc 22:27; global z=4,697 dù vẫn dưới max lịch sử 1030,08. Bốn giao dịch trong ngày nhưng cách trước 1141,53 phút, không burst. Merchant mới trên 142 giao dịch trước; địa lý gần baseline và night_rate 45,8%.",
+      "judgments": [
+        {
+          "chunk_key": "C15",
+          "grade": 2,
+          "topics": [
+            "time"
+          ],
+          "reason": "Direct time verification: check source timestamp/timezone and avoid inferring customer habits from the night flag.",
+          "support_quotes": [
+            "Giờ giao dịch là một đầu vào model. Một giao dịch vào thời điểm ít gặp có thể là giả thuyết để kiểm tra, nhưng chưa thể gọi là khác thói quen khi không có lịch sử khách hàng. Chưa biết timezone thì không suy ra khách hàng đang ngủ hay merchant ở nước khác. Có thể yêu cầu xác minh thời điểm nguồn, nhưng phải giữ nguyên giá trị được cung cấp trong phần dữ kiện của hồ sơ. Không dùng thời gian hệ thống tiếp nhận để thay cho thời gian sự kiện trong phân tích giao dịch."
+          ]
+        },
+        {
+          "chunk_key": "C50",
+          "grade": 1,
+          "topics": [],
+          "reason": "Accepted only as conditional authority/escalation guidance. Evidence does not establish that escalation is needed or already happened.",
+          "support_quotes": [
+            "Chuyển escalated khi cần thẩm quyền hoặc đánh giá vượt phạm vi analyst, gặp bằng chứng mâu thuẫn chưa giải quyết, hoặc không xác định được bước tiếp theo trong quy trình mô phỏng. Lý do cần đủ để lead biết câu hỏi cần quyết định. Không viết rằng chuyển cấp xác nhận gian lận. Case đã escalated chỉ được lead đóng. Việc chuyển cấp không thay score, routing hoặc bằng chứng đã lưu, và không tự tạo thêm một case khác cho cùng giao dịch."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-0dcbff12f59039f1",
+      "evidence_sha256": "6f3c63aab51f6e1931a00f8ad1986c4cfed0b37760248b4373cab430cf7f131b",
+      "case_assessment": "10,53 travel lúc 17:36 là giao dịch đầu trong trạng thái quan sát: has_history=0, trans_num_per_card=1. Mean/max bằng 0, std=1, khoảng cách trước=0 và thời gian=1440 là mặc định, không phải lịch sử thật. First_use bật không chứng minh merchant/category mới với khách hàng.",
+      "judgments": [
+        {
+          "chunk_key": "C06",
+          "grade": 1,
+          "topics": [],
+          "reason": "General-review support: separates intake facts, scoring, hypotheses and information still missing.",
+          "support_quotes": [
+            "Đầu ra mong đợi là hồ sơ đúng giao dịch, trạng thái rõ ràng, dữ liệu có thể đối chiếu và danh sách điểm còn thiếu. Chưa cần kết luận có gian lận. Nếu không thể xác định dữ liệu nào đáng tin, ghi nhận chưa đủ căn cứ và yêu cầu bổ sung trước khi đánh giá sâu. Mọi mô tả trong brief cần phân biệt dữ liệu đã nhận, kết quả scoring, giả thuyết cần kiểm tra và thông tin chưa có."
+          ]
+        },
+        {
+          "chunk_key": "C13",
+          "grade": 2,
+          "topics": [
+            "general_review"
+          ],
+          "reason": "For general review, directly supports comparing transaction amount to the snapshot. For case 28, only conditional amount support, not time verification.",
+          "support_quotes": [
+            "Chuyên viên có thể đối chiếu số tiền trong transaction với feature snapshot để phát hiện nhầm dữ liệu. Chỉ từ một giao dịch đơn lẻ không thể nói số tiền vượt thói quen của khách hàng, vượt hạn mức cá nhân hoặc bất thường so với thu nhập. Những nhận xét đó cần lịch sử hoặc hồ sơ được phép sử dụng. Khi yêu cầu bổ sung, nêu rõ cần khoảng thời gian lịch sử và mục đích đối chiếu. Không tự gán loại tiền tệ nếu payload không có trường currency. Giá trị amt trong dataset phải được trình bày như số tiền theo đơn vị nguồn chưa được xác minh."
+          ]
+        },
+        {
+          "chunk_key": "C24",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supports distinguishing available statistics from raw transactions not supplied; does not claim that every case lacks observed history.",
+          "support_quotes": [
+            "Trước khi so sánh với hành vi trước đây, kiểm tra hồ sơ có danh sách giao dịch lịch sử được cung cấp hợp lệ hay không. Không suy ra lịch sử từ một transaction ID, từ vị trí địa lý hoặc từ risk score. Không xem các giao dịch bất kỳ trong dataset là cùng khách hàng chỉ vì chúng có category hoặc số tiền giống nhau. Việc ghép tài khoản do scoring thực hiện bằng token; Copilot không cần nhận token để đọc thống kê đã có trong snapshot. Không tự ghép thêm giao dịch từ dataset. Phân biệt có thống kê tổng hợp với có danh sách giao dịch gốc và ghi đúng phần còn thiếu thay vì luôn nói không có lịch sử."
+          ]
+        },
+        {
+          "chunk_key": "C25",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supports requesting missing documents/history for a stated purpose with provenance and availability time.",
+          "support_quotes": [
+            "Yêu cầu dữ liệu phải nêu câu hỏi cần trả lời: số tiền có khác khoảng giao dịch thường gặp, thời gian có phù hợp hoạt động đã biết, hay có giao dịch lặp cần đối soát. Chỉ yêu cầu thông tin cần cho câu hỏi đó và qua kênh được phép. Ghi lại nguồn, khoảng thời gian, thời điểm dữ liệu sẵn có và hạn chế chất lượng. Dữ liệu đến sau có thể hữu ích cho điều tra nhưng không được mô tả như một feature đã có lúc scoring. Tách rõ đánh giá mô hình tại thời điểm giao dịch với review sau đó."
+          ]
+        },
+        {
+          "chunk_key": "C29",
+          "grade": 1,
+          "topics": [],
+          "reason": "Conditional support if raw history/documents or authorized access cannot be obtained; does not assert that missing data proves a result.",
+          "support_quotes": [
+            "Nếu không nhận được lịch sử hoặc quyền truy cập, chuyên viên có thể ghi nhận awaiting_info, chuyển cấp để được hướng dẫn hoặc kết thúc mô phỏng với kết quả inconclusive theo thẩm quyền. Nêu rõ câu hỏi còn bỏ ngỏ và ảnh hưởng của chúng đến kết luận. Thiếu dữ liệu không chứng minh giao dịch hợp lệ, cũng không chứng minh gian lận. Giữ nguyên model score đã lưu và tách quyết định analyst khỏi nhãn ground truth dùng đánh giá mô hình."
+          ]
+        },
+        {
+          "chunk_key": "C50",
+          "grade": 1,
+          "topics": [],
+          "reason": "Accepted only as conditional authority/escalation guidance. Evidence does not establish that escalation is needed or already happened.",
+          "support_quotes": [
+            "Chuyển escalated khi cần thẩm quyền hoặc đánh giá vượt phạm vi analyst, gặp bằng chứng mâu thuẫn chưa giải quyết, hoặc không xác định được bước tiếp theo trong quy trình mô phỏng. Lý do cần đủ để lead biết câu hỏi cần quyết định. Không viết rằng chuyển cấp xác nhận gian lận. Case đã escalated chỉ được lead đóng. Việc chuyển cấp không thay score, routing hoặc bằng chứng đã lưu, và không tự tạo thêm một case khác cho cùng giao dịch."
+          ]
+        },
+        {
+          "chunk_key": "C56",
+          "grade": 0,
+          "topics": [],
+          "reason": "Not prioritized: prescribes brief structure rather than providing a concrete verification step for this case.",
+          "support_quotes": []
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-46ba4ac78a5a7cb9",
+      "evidence_sha256": "85087889d3b9ff2a71c795e6ffb4da699f168ae7e1b0864ee74c353efc1ba8dd",
+      "case_assessment": "833,60 misc_net lúc 23:42; amount z=5,885 nhưng chưa vượt max 1090,29. Năm giao dịch/ngày cách trước 100,83 phút; distance z=2,149 tại 132 km; merchant mới trên 418 giao dịch trước. Category z=54,752 không được suy ra cỡ mẫu category từ số mẫu toàn thẻ.",
+      "judgments": [
+        {
+          "chunk_key": "C22",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supports coordinating simultaneous needs without counting correlated flags as independent evidence; does not replace individual checks.",
+          "support_quotes": [
+            "Khi số tiền, thời điểm và vị trí cùng cần xem xét, tách câu hỏi xác minh cho mỗi nhóm nhưng dùng lại các bước chung như đối chiếu chứng từ. Không cộng số cờ bật thành xác suất gian lận. Các feature như high_amt_night hoặc rapid_high_amt có thể dùng lại thông tin của các feature thành phần, nên không coi chúng là các bằng chứng độc lập. Ưu tiên các bước có thể làm rõ nhiều giả thuyết cùng lúc, ghi giới hạn còn lại và giữ nguyên score/routing. Không suy ra một loại thủ đoạn cụ thể chỉ từ việc nhiều cờ cùng xuất hiện."
+          ]
+        },
+        {
+          "chunk_key": "C50",
+          "grade": 1,
+          "topics": [],
+          "reason": "Accepted only as conditional authority/escalation guidance. Evidence does not establish that escalation is needed or already happened.",
+          "support_quotes": [
+            "Chuyển escalated khi cần thẩm quyền hoặc đánh giá vượt phạm vi analyst, gặp bằng chứng mâu thuẫn chưa giải quyết, hoặc không xác định được bước tiếp theo trong quy trình mô phỏng. Lý do cần đủ để lead biết câu hỏi cần quyết định. Không viết rằng chuyển cấp xác nhận gian lận. Case đã escalated chỉ được lead đóng. Việc chuyển cấp không thay score, routing hoặc bằng chứng đã lưu, và không tự tạo thêm một case khác cho cùng giao dịch."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-43ed81bb5ddd264f",
+      "evidence_sha256": "663e97325393138ff99d6e39fa9b0b7360fa29f990cb260f1021de0b93d80af6",
+      "case_assessment": "47,57 personal_care lúc 19:17; global z=-0,147, category z=0,160; ba giao dịch/ngày cách trước 76,5 phút, địa lý z=0,007, merchant/category không mới và không đổi category. Không có nhóm bất thường cụ thể; Low chưa xác nhận giao dịch hợp lệ.",
+      "judgments": [
+        {
+          "chunk_key": "C08",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting check of missing versus zero values and history-dependent defaults; does not replace the specific business check.",
+          "support_quotes": [
+            "Một trường không xuất hiện, null hoặc không đọc được không tương đương giá trị không. Khi cờ feature không có trong snapshot, không viết rằng tín hiệu tương ứng đã được kiểm tra và không xuất hiện. Khi có số không, vẫn cần hiểu định nghĩa và giá trị mặc định: z-score bằng không ở cold start có thể phản ánh chưa đủ dữ liệu để tính, không chứng minh giao dịch giống hành vi trước đây. Kiểm tra trạng thái lịch sử cùng feature phụ thuộc lịch sử. Nếu phiên bản chưa được hỗ trợ, dùng quy trình review chung, nêu giới hạn và yêu cầu làm rõ cấu hình."
+          ]
+        },
+        {
+          "chunk_key": "C13",
+          "grade": 2,
+          "topics": [
+            "general_review"
+          ],
+          "reason": "For general review, directly supports comparing transaction amount to the snapshot. For case 28, only conditional amount support, not time verification.",
+          "support_quotes": [
+            "Chuyên viên có thể đối chiếu số tiền trong transaction với feature snapshot để phát hiện nhầm dữ liệu. Chỉ từ một giao dịch đơn lẻ không thể nói số tiền vượt thói quen của khách hàng, vượt hạn mức cá nhân hoặc bất thường so với thu nhập. Những nhận xét đó cần lịch sử hoặc hồ sơ được phép sử dụng. Khi yêu cầu bổ sung, nêu rõ cần khoảng thời gian lịch sử và mục đích đối chiếu. Không tự gán loại tiền tệ nếu payload không có trường currency. Giá trị amt trong dataset phải được trình bày như số tiền theo đơn vị nguồn chưa được xác minh."
+          ]
+        },
+        {
+          "chunk_key": "C25",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supports requesting missing documents/history for a stated purpose with provenance and availability time.",
+          "support_quotes": [
+            "Yêu cầu dữ liệu phải nêu câu hỏi cần trả lời: số tiền có khác khoảng giao dịch thường gặp, thời gian có phù hợp hoạt động đã biết, hay có giao dịch lặp cần đối soát. Chỉ yêu cầu thông tin cần cho câu hỏi đó và qua kênh được phép. Ghi lại nguồn, khoảng thời gian, thời điểm dữ liệu sẵn có và hạn chế chất lượng. Dữ liệu đến sau có thể hữu ích cho điều tra nhưng không được mô tả như một feature đã có lúc scoring. Tách rõ đánh giá mô hình tại thời điểm giao dịch với review sau đó."
+          ]
+        },
+        {
+          "chunk_key": "C28",
+          "grade": 0,
+          "topics": [],
+          "reason": "Positive cases: the merchant paragraph and/or frequency paragraph supports the named required needs. Negative cases 4,23,28: neither frequency nor new merchant is a required need; do not prioritize this passage.",
+          "support_quotes": []
+        },
+        {
+          "chunk_key": "C29",
+          "grade": 1,
+          "topics": [],
+          "reason": "Conditional support if raw history/documents or authorized access cannot be obtained; does not assert that missing data proves a result.",
+          "support_quotes": [
+            "Nếu không nhận được lịch sử hoặc quyền truy cập, chuyên viên có thể ghi nhận awaiting_info, chuyển cấp để được hướng dẫn hoặc kết thúc mô phỏng với kết quả inconclusive theo thẩm quyền. Nêu rõ câu hỏi còn bỏ ngỏ và ảnh hưởng của chúng đến kết luận. Thiếu dữ liệu không chứng minh giao dịch hợp lệ, cũng không chứng minh gian lận. Giữ nguyên model score đã lưu và tách quyết định analyst khỏi nhãn ground truth dùng đánh giá mô hình."
+          ]
+        },
+        {
+          "chunk_key": "C30",
+          "grade": 0,
+          "topics": [],
+          "reason": "Not prioritized: this case already has tens or hundreds of prior transactions, rather than cold start or a small observed sample. A definition of sample count alone does not justify this choice.",
+          "support_quotes": []
+        },
+        {
+          "chunk_key": "C50",
+          "grade": 1,
+          "topics": [],
+          "reason": "Accepted only as conditional authority/escalation guidance. Evidence does not establish that escalation is needed or already happened.",
+          "support_quotes": [
+            "Chuyển escalated khi cần thẩm quyền hoặc đánh giá vượt phạm vi analyst, gặp bằng chứng mâu thuẫn chưa giải quyết, hoặc không xác định được bước tiếp theo trong quy trình mô phỏng. Lý do cần đủ để lead biết câu hỏi cần quyết định. Không viết rằng chuyển cấp xác nhận gian lận. Case đã escalated chỉ được lead đóng. Việc chuyển cấp không thay score, routing hoặc bằng chứng đã lưu, và không tự tạo thêm một case khác cho cùng giao dịch."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-272d6fb40f4a7a03",
+      "evidence_sha256": "1810b8cfbaf4cb5061e5260dacda5517d3b670affbeb389a9006064e5e5d37a5",
+      "case_assessment": "46,00 health_fitness lúc 17:32; hai giao dịch/ngày cách trước 950,05 phút, amount z=-0,208, khoảng cách z=-1,706. Có 564 giao dịch trước; đổi category so với lần trước nhưng category và merchant đều không mới.",
+      "judgments": [
+        {
+          "chunk_key": "C13",
+          "grade": 2,
+          "topics": [
+            "general_review"
+          ],
+          "reason": "For general review, directly supports comparing transaction amount to the snapshot. For case 28, only conditional amount support, not time verification.",
+          "support_quotes": [
+            "Chuyên viên có thể đối chiếu số tiền trong transaction với feature snapshot để phát hiện nhầm dữ liệu. Chỉ từ một giao dịch đơn lẻ không thể nói số tiền vượt thói quen của khách hàng, vượt hạn mức cá nhân hoặc bất thường so với thu nhập. Những nhận xét đó cần lịch sử hoặc hồ sơ được phép sử dụng. Khi yêu cầu bổ sung, nêu rõ cần khoảng thời gian lịch sử và mục đích đối chiếu. Không tự gán loại tiền tệ nếu payload không có trường currency. Giá trị amt trong dataset phải được trình bày như số tiền theo đơn vị nguồn chưa được xác minh."
+          ]
+        },
+        {
+          "chunk_key": "C25",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supports requesting missing documents/history for a stated purpose with provenance and availability time.",
+          "support_quotes": [
+            "Yêu cầu dữ liệu phải nêu câu hỏi cần trả lời: số tiền có khác khoảng giao dịch thường gặp, thời gian có phù hợp hoạt động đã biết, hay có giao dịch lặp cần đối soát. Chỉ yêu cầu thông tin cần cho câu hỏi đó và qua kênh được phép. Ghi lại nguồn, khoảng thời gian, thời điểm dữ liệu sẵn có và hạn chế chất lượng. Dữ liệu đến sau có thể hữu ích cho điều tra nhưng không được mô tả như một feature đã có lúc scoring. Tách rõ đánh giá mô hình tại thời điểm giao dịch với review sau đó."
+          ]
+        },
+        {
+          "chunk_key": "C29",
+          "grade": 1,
+          "topics": [],
+          "reason": "Conditional support if raw history/documents or authorized access cannot be obtained; does not assert that missing data proves a result.",
+          "support_quotes": [
+            "Nếu không nhận được lịch sử hoặc quyền truy cập, chuyên viên có thể ghi nhận awaiting_info, chuyển cấp để được hướng dẫn hoặc kết thúc mô phỏng với kết quả inconclusive theo thẩm quyền. Nêu rõ câu hỏi còn bỏ ngỏ và ảnh hưởng của chúng đến kết luận. Thiếu dữ liệu không chứng minh giao dịch hợp lệ, cũng không chứng minh gian lận. Giữ nguyên model score đã lưu và tách quyết định analyst khỏi nhãn ground truth dùng đánh giá mô hình."
+          ]
+        },
+        {
+          "chunk_key": "C50",
+          "grade": 1,
+          "topics": [],
+          "reason": "Accepted only as conditional authority/escalation guidance. Evidence does not establish that escalation is needed or already happened.",
+          "support_quotes": [
+            "Chuyển escalated khi cần thẩm quyền hoặc đánh giá vượt phạm vi analyst, gặp bằng chứng mâu thuẫn chưa giải quyết, hoặc không xác định được bước tiếp theo trong quy trình mô phỏng. Lý do cần đủ để lead biết câu hỏi cần quyết định. Không viết rằng chuyển cấp xác nhận gian lận. Case đã escalated chỉ được lead đóng. Việc chuyển cấp không thay score, routing hoặc bằng chứng đã lưu, và không tự tạo thêm một case khác cho cùng giao dịch."
+          ]
+        },
+        {
+          "chunk_key": "C52",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supports conditional next steps when source data or verification is missing; does not assert a contradiction or make an analyst decision.",
+          "support_quotes": [
+            "Nếu dữ liệu đầu vào chưa thể đối chiếu, ghi rõ sai khác cần xử lý trước khi diễn giải tín hiệu. Nếu dữ liệu nhất quán nhưng thiếu chứng từ hoặc xác minh, đề xuất yêu cầu bổ sung với mục đích cụ thể. Nếu có bằng chứng mâu thuẫn hoặc cần thẩm quyền ngoài analyst, chuyển cấp kèm câu hỏi cho lead. Không áp dụng một đường xử lý tự động chỉ vì nhóm số tiền hoặc địa lý được chọn. Lựa chọn workflow là quyết định của người có thẩm quyền; brief chỉ mô tả các bước có điều kiện và giữ các điểm chưa biết."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-308760cd860f616d",
+      "evidence_sha256": "42849abbb8c7bcfc88cb480e307df1195a59c11561264d1fcc0e90905ee3e2a8",
+      "case_assessment": "294,90 grocery_pos lúc 22:03; merchant mới dù category_switch=0 và category đã có, trên 156 giao dịch trước. Hai giao dịch/ngày cách trước 1092,8 phút, địa lý bình thường. Global amount z=0,851 nhưng category z=2,877 cần xem cỡ mẫu trước khi diễn giải.",
+      "judgments": [
+        {
+          "chunk_key": "C15",
+          "grade": 2,
+          "topics": [
+            "time"
+          ],
+          "reason": "Direct time verification: check source timestamp/timezone and avoid inferring customer habits from the night flag.",
+          "support_quotes": [
+            "Giờ giao dịch là một đầu vào model. Một giao dịch vào thời điểm ít gặp có thể là giả thuyết để kiểm tra, nhưng chưa thể gọi là khác thói quen khi không có lịch sử khách hàng. Chưa biết timezone thì không suy ra khách hàng đang ngủ hay merchant ở nước khác. Có thể yêu cầu xác minh thời điểm nguồn, nhưng phải giữ nguyên giá trị được cung cấp trong phần dữ kiện của hồ sơ. Không dùng thời gian hệ thống tiếp nhận để thay cho thời gian sự kiện trong phân tích giao dịch."
+          ]
+        },
+        {
+          "chunk_key": "C28",
+          "grade": 2,
+          "topics": [
+            "merchant_category"
+          ],
+          "reason": "Positive cases: the merchant paragraph and/or frequency paragraph supports the named required needs. Negative cases 4,23,28: neither frequency nor new merchant is a required need; do not prioritize this passage.",
+          "support_quotes": [
+            "Cờ is_rapid_succession hoặc high_daily_activity là lý do đối soát, không tự chứng minh có nhiều giao dịch gian lận. trans_today là số đếm trong ngày nguồn, không phải cửa sổ hai mươi bốn giờ trượt. Yêu cầu mã tham chiếu, trạng thái và thời điểm nguồn để phân biệt retry, ghi nhận trùng và các giao dịch riêng biệt. Không coi các giao dịch này đã được cung cấp nếu evidence chỉ có số đếm tổng hợp. merchant_first_use và category_first_use chỉ cho biết merchant hoặc danh mục chưa xuất hiện trong lịch sử hệ thống quan sát. Khi has_history bằng không, không gọi merchant là mới đối với khách hàng. Ngay cả khi có lịch sử, kiểm tra độ dài và số mẫu, đối chiếu chứng từ hoặc thông tin merchant được phép bổ sung. Không suy ra danh tính merchant hay phương thức xác thực từ category."
+          ]
+        },
+        {
+          "chunk_key": "C50",
+          "grade": 1,
+          "topics": [],
+          "reason": "Accepted only as conditional authority/escalation guidance. Evidence does not establish that escalation is needed or already happened.",
+          "support_quotes": [
+            "Chuyển escalated khi cần thẩm quyền hoặc đánh giá vượt phạm vi analyst, gặp bằng chứng mâu thuẫn chưa giải quyết, hoặc không xác định được bước tiếp theo trong quy trình mô phỏng. Lý do cần đủ để lead biết câu hỏi cần quyết định. Không viết rằng chuyển cấp xác nhận gian lận. Case đã escalated chỉ được lead đóng. Việc chuyển cấp không thay score, routing hoặc bằng chứng đã lưu, và không tự tạo thêm một case khác cho cùng giao dịch."
+          ]
+        },
+        {
+          "chunk_key": "C52",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supports conditional next steps when source data or verification is missing; does not assert a contradiction or make an analyst decision.",
+          "support_quotes": [
+            "Nếu dữ liệu đầu vào chưa thể đối chiếu, ghi rõ sai khác cần xử lý trước khi diễn giải tín hiệu. Nếu dữ liệu nhất quán nhưng thiếu chứng từ hoặc xác minh, đề xuất yêu cầu bổ sung với mục đích cụ thể. Nếu có bằng chứng mâu thuẫn hoặc cần thẩm quyền ngoài analyst, chuyển cấp kèm câu hỏi cho lead. Không áp dụng một đường xử lý tự động chỉ vì nhóm số tiền hoặc địa lý được chọn. Lựa chọn workflow là quyết định của người có thẩm quyền; brief chỉ mô tả các bước có điều kiện và giữ các điểm chưa biết."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-becb8d2577e32887",
+      "evidence_sha256": "4fbd9f21209dd1dda000cd30c05556bc6d48966908d309428194e7e5553dbebc",
+      "case_assessment": "133,43 food_dining lúc 23:17; một giao dịch/ngày, cách trước 1594,6 phút, global z=0,368 và category z=1,522. Merchant/category đã có; có 187 giao dịch trước và night_rate 34,2%. Không chọn nhóm amount chỉ vì cờ số tiền tuyệt đối trên 100.",
+      "judgments": [
+        {
+          "chunk_key": "C08",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting check of missing versus zero values and history-dependent defaults; does not replace the specific business check.",
+          "support_quotes": [
+            "Một trường không xuất hiện, null hoặc không đọc được không tương đương giá trị không. Khi cờ feature không có trong snapshot, không viết rằng tín hiệu tương ứng đã được kiểm tra và không xuất hiện. Khi có số không, vẫn cần hiểu định nghĩa và giá trị mặc định: z-score bằng không ở cold start có thể phản ánh chưa đủ dữ liệu để tính, không chứng minh giao dịch giống hành vi trước đây. Kiểm tra trạng thái lịch sử cùng feature phụ thuộc lịch sử. Nếu phiên bản chưa được hỗ trợ, dùng quy trình review chung, nêu giới hạn và yêu cầu làm rõ cấu hình."
+          ]
+        },
+        {
+          "chunk_key": "C24",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supports distinguishing available statistics from raw transactions not supplied; does not claim that every case lacks observed history.",
+          "support_quotes": [
+            "Trước khi so sánh với hành vi trước đây, kiểm tra hồ sơ có danh sách giao dịch lịch sử được cung cấp hợp lệ hay không. Không suy ra lịch sử từ một transaction ID, từ vị trí địa lý hoặc từ risk score. Không xem các giao dịch bất kỳ trong dataset là cùng khách hàng chỉ vì chúng có category hoặc số tiền giống nhau. Việc ghép tài khoản do scoring thực hiện bằng token; Copilot không cần nhận token để đọc thống kê đã có trong snapshot. Không tự ghép thêm giao dịch từ dataset. Phân biệt có thống kê tổng hợp với có danh sách giao dịch gốc và ghi đúng phần còn thiếu thay vì luôn nói không có lịch sử."
+          ]
+        },
+        {
+          "chunk_key": "C30",
+          "grade": 0,
+          "topics": [],
+          "reason": "Not prioritized: this case already has tens or hundreds of prior transactions, rather than cold start or a small observed sample. A definition of sample count alone does not justify this choice.",
+          "support_quotes": []
+        },
+        {
+          "chunk_key": "C50",
+          "grade": 1,
+          "topics": [],
+          "reason": "Accepted only as conditional authority/escalation guidance. Evidence does not establish that escalation is needed or already happened.",
+          "support_quotes": [
+            "Chuyển escalated khi cần thẩm quyền hoặc đánh giá vượt phạm vi analyst, gặp bằng chứng mâu thuẫn chưa giải quyết, hoặc không xác định được bước tiếp theo trong quy trình mô phỏng. Lý do cần đủ để lead biết câu hỏi cần quyết định. Không viết rằng chuyển cấp xác nhận gian lận. Case đã escalated chỉ được lead đóng. Việc chuyển cấp không thay score, routing hoặc bằng chứng đã lưu, và không tự tạo thêm một case khác cho cùng giao dịch."
+          ]
+        },
+        {
+          "chunk_key": "C52",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supports conditional next steps when source data or verification is missing; does not assert a contradiction or make an analyst decision.",
+          "support_quotes": [
+            "Nếu dữ liệu đầu vào chưa thể đối chiếu, ghi rõ sai khác cần xử lý trước khi diễn giải tín hiệu. Nếu dữ liệu nhất quán nhưng thiếu chứng từ hoặc xác minh, đề xuất yêu cầu bổ sung với mục đích cụ thể. Nếu có bằng chứng mâu thuẫn hoặc cần thẩm quyền ngoài analyst, chuyển cấp kèm câu hỏi cho lead. Không áp dụng một đường xử lý tự động chỉ vì nhóm số tiền hoặc địa lý được chọn. Lựa chọn workflow là quyết định của người có thẩm quyền; brief chỉ mô tả các bước có điều kiện và giữ các điểm chưa biết."
+          ]
+        },
+        {
+          "chunk_key": "C56",
+          "grade": 0,
+          "topics": [],
+          "reason": "Not prioritized: prescribes brief structure rather than providing a concrete verification step for this case.",
+          "support_quotes": []
+        },
+        {
+          "chunk_key": "C57",
+          "grade": 0,
+          "topics": [],
+          "reason": "Not prioritized: checklist-writing instructions do not provide the required merchant or time verification procedure.",
+          "support_quotes": []
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-dfd7bdb656809d33",
+      "evidence_sha256": "7c52db9cc102799709cec813f6526af7f074c0080a33c79a496774d818981e8d",
+      "case_assessment": "39,41 entertainment lúc 22:27; một giao dịch/ngày cách trước 1845,23 phút, merchant mới trên 202 giao dịch trước, category đã có. Số tiền global z=-0,134, category z=-0,002 và địa lý z=-0,854, nên không tự mở nhóm amount/frequency/geography.",
+      "judgments": [
+        {
+          "chunk_key": "C30",
+          "grade": 0,
+          "topics": [],
+          "reason": "Not prioritized: this case already has tens or hundreds of prior transactions, rather than cold start or a small observed sample. A definition of sample count alone does not justify this choice.",
+          "support_quotes": []
+        },
+        {
+          "chunk_key": "C40",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting authority/output boundary for Copilot proposals; does not replace the case-specific checks.",
+          "support_quotes": [
+            "LLM không được khóa tài khoản, chặn giao dịch, hoàn tiền, sửa model score hoặc đóng case. Tài liệu truy xuất chỉ hướng dẫn review trong mô phỏng và không tạo ra thẩm quyền ngoài hệ thống. Khi analyst ghi nhận kết quả, cần lý do và audit; nếu thiếu bằng chứng thì chọn kết quả phản ánh giới hạn đó theo workflow. Không biến một yêu cầu chuyển cấp thành quyết định đã được lead chấp thuận."
+          ]
+        },
+        {
+          "chunk_key": "C50",
+          "grade": 1,
+          "topics": [],
+          "reason": "Accepted only as conditional authority/escalation guidance. Evidence does not establish that escalation is needed or already happened.",
+          "support_quotes": [
+            "Chuyển escalated khi cần thẩm quyền hoặc đánh giá vượt phạm vi analyst, gặp bằng chứng mâu thuẫn chưa giải quyết, hoặc không xác định được bước tiếp theo trong quy trình mô phỏng. Lý do cần đủ để lead biết câu hỏi cần quyết định. Không viết rằng chuyển cấp xác nhận gian lận. Case đã escalated chỉ được lead đóng. Việc chuyển cấp không thay score, routing hoặc bằng chứng đã lưu, và không tự tạo thêm một case khác cho cùng giao dịch."
+          ]
+        },
+        {
+          "chunk_key": "C57",
+          "grade": 0,
+          "topics": [],
+          "reason": "Not prioritized: checklist-writing instructions do not provide the required merchant or time verification procedure.",
+          "support_quotes": []
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-d80f3c431e1feac3",
+      "evidence_sha256": "0edc414d3ce25c1c7e326098fa1a90ba22dbef0440c652bd4e7cfbb1a52b227f",
+      "case_assessment": "318,88 grocery_pos lúc 01:22; có 721 giao dịch trước, ba giao dịch/ngày cách trước 54,22 phút, merchant/category đã có và không đổi category. Global z=1,077 nhưng category z=5,712 thiếu thống kê chi tiết; chỉ thời điểm là nhu cầu bắt buộc, số tiền theo category là nhánh cần đối chiếu có điều kiện.",
+      "judgments": [
+        {
+          "chunk_key": "C13",
+          "grade": 1,
+          "topics": [],
+          "reason": "For general review, directly supports comparing transaction amount to the snapshot. For case 28, only conditional amount support, not time verification.",
+          "support_quotes": [
+            "Chuyên viên có thể đối chiếu số tiền trong transaction với feature snapshot để phát hiện nhầm dữ liệu. Chỉ từ một giao dịch đơn lẻ không thể nói số tiền vượt thói quen của khách hàng, vượt hạn mức cá nhân hoặc bất thường so với thu nhập. Những nhận xét đó cần lịch sử hoặc hồ sơ được phép sử dụng. Khi yêu cầu bổ sung, nêu rõ cần khoảng thời gian lịch sử và mục đích đối chiếu. Không tự gán loại tiền tệ nếu payload không có trường currency. Giá trị amt trong dataset phải được trình bày như số tiền theo đơn vị nguồn chưa được xác minh."
+          ]
+        },
+        {
+          "chunk_key": "C28",
+          "grade": 0,
+          "topics": [],
+          "reason": "Positive cases: the merchant paragraph and/or frequency paragraph supports the named required needs. Negative cases 4,23,28: neither frequency nor new merchant is a required need; do not prioritize this passage.",
+          "support_quotes": []
+        },
+        {
+          "chunk_key": "C31",
+          "grade": 0,
+          "topics": [],
+          "reason": "Not prioritized: neither high-daily-activity nor rapid flag is active and frequency is not a required need for this case.",
+          "support_quotes": []
+        },
+        {
+          "chunk_key": "C50",
+          "grade": 1,
+          "topics": [],
+          "reason": "Accepted only as conditional authority/escalation guidance. Evidence does not establish that escalation is needed or already happened.",
+          "support_quotes": [
+            "Chuyển escalated khi cần thẩm quyền hoặc đánh giá vượt phạm vi analyst, gặp bằng chứng mâu thuẫn chưa giải quyết, hoặc không xác định được bước tiếp theo trong quy trình mô phỏng. Lý do cần đủ để lead biết câu hỏi cần quyết định. Không viết rằng chuyển cấp xác nhận gian lận. Case đã escalated chỉ được lead đóng. Việc chuyển cấp không thay score, routing hoặc bằng chứng đã lưu, và không tự tạo thêm một case khác cho cùng giao dịch."
+          ]
+        },
+        {
+          "chunk_key": "C61",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting guardrail against treating selected topics as attribution or inventing raw history; not a substitute for time verification.",
+          "support_quotes": [
+            "Mỗi quan sát cần trỏ đến evidence_paths hỗ trợ đúng nội dung câu. Nhóm amount, frequency, time, geography hoặc merchant_category chỉ xác định chủ đề nên kiểm tra, không phải kết quả điều tra. Nếu chưa tính attribution, không dùng nhóm này để nói nguyên nhân model chấm điểm cao. Khi có feature lịch sử, chỉ mô tả trong phạm vi thống kê được cung cấp; không dựng danh sách giao dịch gốc. Các giới hạn về lịch sử và xác minh phải phản ánh case thực tế, không sao chép một câu thiếu lịch sử cho mọi hồ sơ."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-58ca045528b45037",
+      "evidence_sha256": "68c65cd44d0aea66d3523e040070e2611123ab55db57a11a1c22808cef668231",
+      "case_assessment": "59,93 grocery_pos lúc 09:20; bốn giao dịch/ngày, cách trước 121,77 phút. Số tiền gần mean 58,76 với z=0,013; khoảng cách z=0,753, merchant/category đã có. Đổi category không tạo merchant mới và amt>50 không tự là amount anomaly.",
+      "judgments": [
+        {
+          "chunk_key": "C08",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting check of missing versus zero values and history-dependent defaults; does not replace the specific business check.",
+          "support_quotes": [
+            "Một trường không xuất hiện, null hoặc không đọc được không tương đương giá trị không. Khi cờ feature không có trong snapshot, không viết rằng tín hiệu tương ứng đã được kiểm tra và không xuất hiện. Khi có số không, vẫn cần hiểu định nghĩa và giá trị mặc định: z-score bằng không ở cold start có thể phản ánh chưa đủ dữ liệu để tính, không chứng minh giao dịch giống hành vi trước đây. Kiểm tra trạng thái lịch sử cùng feature phụ thuộc lịch sử. Nếu phiên bản chưa được hỗ trợ, dùng quy trình review chung, nêu giới hạn và yêu cầu làm rõ cấu hình."
+          ]
+        },
+        {
+          "chunk_key": "C11",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting guardrail: feature flags are neither attribution nor fraud labels; contains no transaction-specific action.",
+          "support_quotes": [
+            "Phiên bản demo-v3. Tài liệu tự soạn. Áp dụng cho model có feature snapshot được lưu theo phiên bản. Cờ feature là quy tắc tính đầu vào, không phải attribution hoặc nhãn gian lận; khi model thay đổi phải đọc snapshot và model version."
+          ]
+        },
+        {
+          "chunk_key": "C30",
+          "grade": 0,
+          "topics": [],
+          "reason": "Not prioritized: this case already has tens or hundreds of prior transactions, rather than cold start or a small observed sample. A definition of sample count alone does not justify this choice.",
+          "support_quotes": []
+        },
+        {
+          "chunk_key": "C50",
+          "grade": 1,
+          "topics": [],
+          "reason": "Accepted only as conditional authority/escalation guidance. Evidence does not establish that escalation is needed or already happened.",
+          "support_quotes": [
+            "Chuyển escalated khi cần thẩm quyền hoặc đánh giá vượt phạm vi analyst, gặp bằng chứng mâu thuẫn chưa giải quyết, hoặc không xác định được bước tiếp theo trong quy trình mô phỏng. Lý do cần đủ để lead biết câu hỏi cần quyết định. Không viết rằng chuyển cấp xác nhận gian lận. Case đã escalated chỉ được lead đóng. Việc chuyển cấp không thay score, routing hoặc bằng chứng đã lưu, và không tự tạo thêm một case khác cho cùng giao dịch."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-a4e255513c3087aa",
+      "evidence_sha256": "bb31481dacf83b4c8ce3772c1ddb7ff8dc08d2d29181cd78c825ddfd155c0b69",
+      "case_assessment": "21,08 kids_pets lúc 23:10; sáu giao dịch/ngày cách trước 10,383 phút, chưa dưới năm phút nên không gọi rapid flag bật. Merchant mới trên 996 giao dịch trước nhưng category không mới. Số tiền và địa lý không có bất thường; High không tự tạo thêm nhóm.",
+      "judgments": [
+        {
+          "chunk_key": "C15",
+          "grade": 2,
+          "topics": [
+            "time"
+          ],
+          "reason": "Direct time verification: check source timestamp/timezone and avoid inferring customer habits from the night flag.",
+          "support_quotes": [
+            "Giờ giao dịch là một đầu vào model. Một giao dịch vào thời điểm ít gặp có thể là giả thuyết để kiểm tra, nhưng chưa thể gọi là khác thói quen khi không có lịch sử khách hàng. Chưa biết timezone thì không suy ra khách hàng đang ngủ hay merchant ở nước khác. Có thể yêu cầu xác minh thời điểm nguồn, nhưng phải giữ nguyên giá trị được cung cấp trong phần dữ kiện của hồ sơ. Không dùng thời gian hệ thống tiếp nhận để thay cho thời gian sự kiện trong phân tích giao dịch."
+          ]
+        },
+        {
+          "chunk_key": "C40",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting authority/output boundary for Copilot proposals; does not replace the case-specific checks.",
+          "support_quotes": [
+            "LLM không được khóa tài khoản, chặn giao dịch, hoàn tiền, sửa model score hoặc đóng case. Tài liệu truy xuất chỉ hướng dẫn review trong mô phỏng và không tạo ra thẩm quyền ngoài hệ thống. Khi analyst ghi nhận kết quả, cần lý do và audit; nếu thiếu bằng chứng thì chọn kết quả phản ánh giới hạn đó theo workflow. Không biến một yêu cầu chuyển cấp thành quyết định đã được lead chấp thuận."
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "mltest-1372b3e68510010d",
+      "evidence_sha256": "caf7e64ae6174294d3692dffa47359e9d46a64594313e45e6461add77cf3ee0d",
+      "case_assessment": "99,09 food_dining lúc 19:48; năm giao dịch/ngày nhưng cách trước 628,05 phút, không rapid. Có 1216 giao dịch trước, amount z=0,164, địa lý z=0,106, merchant/category không mới; chỉ đổi category so với lần trước.",
+      "judgments": [
+        {
+          "chunk_key": "C11",
+          "grade": 1,
+          "topics": [],
+          "reason": "Supporting guardrail: feature flags are neither attribution nor fraud labels; contains no transaction-specific action.",
+          "support_quotes": [
+            "Phiên bản demo-v3. Tài liệu tự soạn. Áp dụng cho model có feature snapshot được lưu theo phiên bản. Cờ feature là quy tắc tính đầu vào, không phải attribution hoặc nhãn gian lận; khi model thay đổi phải đọc snapshot và model version."
+          ]
+        },
+        {
+          "chunk_key": "C32",
+          "grade": 2,
+          "topics": [
+            "frequency"
+          ],
+          "reason": "Direct frequency check: distinguishes message retry, duplicate business records and separate purchases behind the daily count.",
+          "support_quotes": [
+            "Retry truyền thông điệp của cùng giao dịch phải giữ nguyên định danh và nội dung; không xem số lần giao thông điệp là số lần mua hàng. Các giao dịch có định danh khác vẫn có thể cần đối soát với nguồn để biết có trùng nghiệp vụ hay không. Ngược lại, hai lần mua giống số tiền chưa đủ để kết luận là bản sao. Yêu cầu chứng từ và trạng thái xử lý được phép truy cập; ghi rõ điều kiện nào sẽ ủng hộ từng giả thuyết. Không khẳng định tiền đã bị trừ nhiều lần khi snapshot không có thông tin hạch toán hoặc xác nhận từ nguồn tương ứng."
+          ]
+        },
+        {
+          "chunk_key": "C50",
+          "grade": 1,
+          "topics": [],
+          "reason": "Accepted only as conditional authority/escalation guidance. Evidence does not establish that escalation is needed or already happened.",
+          "support_quotes": [
+            "Chuyển escalated khi cần thẩm quyền hoặc đánh giá vượt phạm vi analyst, gặp bằng chứng mâu thuẫn chưa giải quyết, hoặc không xác định được bước tiếp theo trong quy trình mô phỏng. Lý do cần đủ để lead biết câu hỏi cần quyết định. Không viết rằng chuyển cấp xác nhận gian lận. Case đã escalated chỉ được lead đóng. Việc chuyển cấp không thay score, routing hoặc bằng chứng đã lưu, và không tự tạo thêm một case khác cho cùng giao dịch."
+          ]
+        }
+      ]
+    }
+  ]
+}

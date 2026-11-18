@@ -65,6 +65,7 @@ def handler(predictor: Predictor) -> Callable[[Session, Event], None]:
         elapsed = (now() - datetime.fromisoformat(event.payload["accepted_at"])).total_seconds()
         result = {"id": event.transaction_id, "processing": "scored", "score": score,
                   "risk": risk, "features": snapshot, "model_version": predictor.version,
+                  "feature_version": getattr(predictor, "feature_version", None),
                   "routing_version": predictor.routing_version, "review_required": risk != "low",
                   "scored_at": now().isoformat(), "scoring_latency_ms": elapsed * 1000,
                   "run_id": event.event_id, "transaction": transaction,

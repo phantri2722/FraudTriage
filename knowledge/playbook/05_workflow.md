@@ -1,6 +1,6 @@
 # Nhận việc, chuyển cấp và ghi nhận quyết định
 
-Phiên bản demo-v1. Tài liệu tự soạn theo API workflow FraudTriage. Áp dụng cho
+Phiên bản demo-v3. Tài liệu tự soạn theo API workflow FraudTriage. Áp dụng cho
 Analyst và Risk Lead của môi trường mô phỏng.
 
 ## Sắp xếp hàng đợi và nhận việc
@@ -47,3 +47,33 @@ quyết định mô phỏng của analyst, không tự động là ground truth 
 Không cho LLM chọn outcome. Case đóng không nhận thêm thao tác workflow thông
 thường; brief đến muộn chỉ cập nhật phần hỗ trợ và không đổi quyết định analyst.
 Mỗi thao tác gửi expected_version; gặp xung đột phải tải lại và đọc audit mới.
+
+## Chọn bước tiếp theo từ kết quả review
+
+Nếu dữ liệu đầu vào chưa thể đối chiếu, ghi rõ sai khác cần xử lý trước khi
+diễn giải tín hiệu. Nếu dữ liệu nhất quán nhưng thiếu chứng từ hoặc xác minh,
+đề xuất yêu cầu bổ sung với mục đích cụ thể. Nếu có bằng chứng mâu thuẫn hoặc
+cần thẩm quyền ngoài analyst, chuyển cấp kèm câu hỏi cho lead. Không áp dụng
+một đường xử lý tự động chỉ vì nhóm số tiền hoặc địa lý được chọn. Lựa chọn
+workflow là quyết định của người có thẩm quyền; brief chỉ mô tả các bước có
+điều kiện và giữ các điểm chưa biết.
+
+## Ghi kết quả chưa đủ căn cứ
+
+Inconclusive phản ánh chưa có đủ căn cứ để kết luận trong phạm vi review đã
+thực hiện. Lý do cần chỉ ra thông tin còn thiếu, những bước đã làm và ảnh
+hưởng của khoảng trống đó. Không viết legitimate chỉ vì không thu thập thêm
+được dữ liệu, cũng không viết confirmed_fraud chỉ vì nhiều tín hiệu cùng bật.
+Các outcome của analyst phục vụ workflow mô phỏng và chưa tự động là nhãn
+đúng để train lại. Việc sử dụng quyết định này cho đánh giá hoặc huấn luyện
+cần quy trình thẩm định nhãn riêng, không do LLM quyết định.
+
+## Review thủ công khi Copilot không hỗ trợ được
+
+Khi brief lỗi hoặc nguồn chưa liên quan, chuyên viên có thể đọc snapshot và
+playbook để xử lý case theo quyền hiện có. Ghi rõ không dùng được brief và
+những bước review đã thực hiện; lỗi provider không phải bằng chứng về giao
+dịch. Nếu yêu cầu tạo lại, giữ dấu vết lần yêu cầu và không thay quyết định
+analyst bằng kết quả sinh sau. Brief đến muộn cần được hiểu theo snapshot
+đã sử dụng, không mặc nhiên phản ánh bằng chứng analyst vừa bổ sung. Không
+đánh dấu hoàn thành một bước điều tra chỉ vì worker tạo brief thành công.
