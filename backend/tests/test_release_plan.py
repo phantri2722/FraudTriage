@@ -50,9 +50,18 @@ def test_first_release_forced_training_and_missing_baseline(repo):
     assert release_plan({"release_id": "a" * 40}, head)["train"]
 
 
+def test_deployment_orchestration_changes_reuse_model(repo):
+    model = repo("ml/train.py")
+    repo("deploy/ml_job.py")
+    head = repo(".github/workflows/release.yml")
+    plan = release_plan({"release_id": model}, head)
+    assert plan["train"] is False
+    assert plan["model_release_id"] == model
+
+
 @pytest.mark.parametrize("path,expected", [
     ("ml/train.py", True), ("ml/fraud_ml/features.py", True),
-    ("backend/app/scoring/service.py", True), ("deploy/ml_job.py", True),
+    ("backend/app/scoring/service.py", True), ("deploy/ml_job.py", False),
     ("uv.lock", True), ("backend/pyproject.toml", True),
     ("scripts/download_data.py", True), ("Dockerfile", True),
     ("ml/tests/test_training.py", False), ("ml/tests/test_release_summary.py", False),

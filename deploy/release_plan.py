@@ -11,7 +11,7 @@ def is_ml_path(path: str) -> bool:
     if path.startswith("ml/"):
         return not path.startswith(("ml/tests/", "ml/notebooks/")) and not path.endswith(".md")
     return path.startswith("backend/app/scoring/") or path in {
-        "deploy/ml_job.py", "scripts/download_data.py", "Dockerfile",
+        "scripts/download_data.py", "Dockerfile",
         "pyproject.toml", "backend/pyproject.toml", "uv.lock", ".python-version",
     }
 
@@ -38,8 +38,9 @@ def release_plan(champion: dict, head: str, *, force_train: bool = False) -> dic
                 ["git", "diff", "--no-renames", "--name-only", baseline, head],
                 check=True, capture_output=True, text=True,
             ).stdout.splitlines()
-            train = any(is_ml_path(path) for path in changed)
-            reason = "ML inputs changed since deployed release" if train else "Reuse production model"
+            ml_changes = [path for path in changed if is_ml_path(path)]
+            train = bool(ml_changes)
+            reason = "ML inputs changed: " + ", ".join(ml_changes) if train else "Reuse production model"
     return {"train": train, "reason": reason, "model_release_id": head if train else model,
             "baseline_release_id": baseline, "baseline_model_release_id": model}
 

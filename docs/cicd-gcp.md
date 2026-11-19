@@ -36,12 +36,15 @@ commit hiện tại với **release ứng dụng đã deploy thành công gần 
 release lỗi trước đó vẫn được phát hiện.
 
 Chỉ train khi đổi `ml/**` (trừ tests/notebooks/tài liệu), `backend/app/scoring/**`,
-`deploy/ml_job.py`, `scripts/download_data.py`, Dockerfile hoặc các file khai báo/khóa
+`scripts/download_data.py`, Dockerfile hoặc các file khai báo/khóa
 dependency Python. Khi đó Cloud Run Job train và đánh giá candidate/champion trên
 cùng CSV, ghi `gate.json`; chỉ deploy khi gate đạt. Thay đổi giao diện, Brief,
 case hoặc monitoring dùng lại model hiện hành, bỏ qua train và gate mới. Lần đầu
 chưa có champion phải train; Run workflow có cờ `force_train` để chủ động train lại.
 Danh sách file được quản lý trong `deploy/release_plan.py`.
+Thay đổi điều phối trong `deploy/ml_job.py` hoặc workflow không tự kích hoạt train;
+nếu chủ động đổi tham số train trong script điều phối, dùng `force_train`.
+Summary ghi rõ các file ML khiến pipeline chọn train.
 Nếu đổi cấu hình ML trong GitHub Variables (ví dụ `ML_MAX_REVIEW_RATE`), chạy thủ công
 với `force_train` vì thay đổi ngoài Git không có trong diff. Artifact đã có cho cùng
 Git SHA vẫn được giữ để retry release an toàn; muốn train artifact mới cần commit mới.
