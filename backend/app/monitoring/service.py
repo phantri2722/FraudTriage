@@ -169,9 +169,12 @@ def submit_feedback(session: Session, transaction_id: str, body: FeedbackInput,
     if snapshot.data["status"] != "completed":
         raise HTTPException(422, "Only completed briefs can be rated")
     brief = snapshot.data["brief"]
-    citations = {str(d["chunk_id"]): d for d in brief.get("citations", [])}
+    cited_ids = {str(chunk_id) for step in brief.get("checklist", [])
+                 for chunk_id in step.get("chunk_ids", [])}
+    citations = {str(d["chunk_id"]): d for d in brief.get("citations", [])
+                 if str(d["chunk_id"]) in cited_ids}
     if any(j.chunk_id not in citations for j in body.judgments):
-        raise HTTPException(422, "Chunk was not served in this brief")
+        raise HTTPException(422, "Chunk was not cited in this checklist")
     previous = [r for r in current_feedback(session, transaction_id)
                 if r.data["actor"] == user.name and r.data["target"] == body.target
                 and r.data["brief_job_id"] == body.brief_job_id]

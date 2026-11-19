@@ -62,10 +62,7 @@ def event_handler(session: Session, event: Event) -> None:
                 "processing": result["processing"], "features": result.get("features"),
                 "model_version": result.get("model_version"),
                 "feature_version": result.get("feature_version"),
-                "routing_version": result.get("routing_version"),
-                "limitations": ["No raw account transaction history, identity verification or "
-                                "customer confirmation; historical aggregates may exist in features",
-                                "Model inputs are not feature attribution or proof of fraud"]}
+                "routing_version": result.get("routing_version")}
     emit(session, derived(event, "brief.requested", {"evidence": evidence}))
 
 

@@ -108,7 +108,7 @@ def test_completed_brief_is_atomic_and_idempotent(tmp_path, monkeypatch):
     assert len(calls) == 1
 
 
-def test_invalid_first_draft_is_regenerated(tmp_path, monkeypatch):
+def test_invalid_draft_fails_without_regeneration(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'retry-draft.db'}")
     Base.metadata.create_all(engine)
     factory = sessionmaker(engine, expire_on_commit=False)
@@ -125,12 +125,40 @@ def test_invalid_first_draft_is_regenerated(tmp_path, monkeypatch):
     monkeypatch.setattr(service, "generate", provider)
     event = Event(event_type="brief.requested", transaction_id="tx", correlation_id="corr",
                   payload={"evidence": EVIDENCE})
-    consume_once(factory, event, service.event_handler)
+    with pytest.raises(ValueError) as error:
+        consume_once(factory, event, service.event_handler)
+    assert error.value.generation_validation_failures == [
+        {"attempt": 1, "code": "schema_or_citation_validation"}]
+    consume_once(factory, event, lambda s, e: service.failed(s, e, error.value))
     with factory() as session:
         data = session.get(BriefJob, event.event_id).data
-        assert data["generation_attempts"] == 2
-        assert "Bản nháp trước" in data["system_instruction"]
-    assert len(calls) == 2
+        assert data["status"] == "failed"
+        assert len(data["generation_attempt_usage"]) == 1
+    assert len(calls) == 1
+
+
+def test_only_cited_sources_are_served_but_generation_context_is_preserved(tmp_path, monkeypatch):
+    engine = create_engine(f"sqlite:///{tmp_path / 'sources.db'}")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(engine, expire_on_commit=False)
+    documents = [*DOCS, {**DOCS[0], "chunk_id": "unused"}]
+    result = valid_brief()
+    result.limitations = []
+    monkeypatch.setattr(service, "generate", lambda *args: (result.model_dump_json(), {}))
+    event = Event(event_type="brief.requested", transaction_id="tx", correlation_id="corr",
+                  payload={"evidence": EVIDENCE})
+    with factory.begin() as session:
+        service.event_handler(session, event, context_provider=lambda s, e: (
+            "index", documents, {"queries": []}))
+    with factory() as session:
+        data = session.get(BriefJob, event.event_id).data
+    assert data["citations"] == DOCS
+    assert data["generation_documents"] == documents
+    assert data["limitations"] == []
+    from evaluation.inputs import generation_sample
+
+    assert generation_sample({"evidence": EVIDENCE, "brief": data})["retrieved_contexts"] == [
+        d["content"] for d in documents]
 
 
 def test_failed_brief_can_be_requeued_with_original_evidence(tmp_path):

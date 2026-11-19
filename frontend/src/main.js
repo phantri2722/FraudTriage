@@ -1,6 +1,6 @@
 import "./style.css";
 import "./workspace.css";
-import { bindFeedback, feedbackForms } from "./feedback.js";
+import { bindFeedback, citedSources, feedbackForms } from "./feedback.js";
 import { monitoring, resetMonitoring } from "./monitoring.js";
 
 const root = document.querySelector("#app");
@@ -324,7 +324,7 @@ function details() {
   const c = state.selected;
   if (!c)
     return '<div class="empty detail-empty"><span>↗</span><div class="eyebrow">CASE WORKSPACE</div><h2>Chọn một hồ sơ</h2><p>Dữ liệu giao dịch, brief có nguồn và lịch sử điều tra sẽ xuất hiện tại đây.</p></div>';
-  const b = c.brief,
+  const b = c.brief ? { ...c.brief, citations: citedSources(c.brief) } : c.brief,
     tx = c.result.transaction || {};
   const canEdit =
     c.status !== "closed" &&
@@ -367,13 +367,13 @@ function details() {
             (step) =>
               `<li>${esc(step.action)}<div class="citation-links">${step.chunk_ids
                 .map((id) => {
-                  const index = b.citations.findIndex((x) => x.chunk_id === id);
+                  const index = b.citations.findIndex((x) => String(x.chunk_id) === String(id));
                   return `<a href="#source-${index}">[${index + 1}]</a>`;
                 })
                 .join(" ")}</div></li>`,
           )
           .join("")}</ol>
-        <div class="limitations"><h4>Giới hạn thông tin</h4><ul>${b.limitations.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
+        ${b.limitations.length ? `<div class="limitations"><h4>Giới hạn thông tin</h4><ul>${b.limitations.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
         <details class="sources"><summary>Nguồn tham chiếu · ${b.citations.length} đoạn</summary>${b.citations
           .map(
             (d, i) =>

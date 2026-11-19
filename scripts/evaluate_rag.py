@@ -282,7 +282,8 @@ def frozen_context_provider(path, identity, items):
         if row["evidence"] != case["evidence"] or "brief" not in row:
             raise ValueError("Frozen context evidence differs or brief is missing")
         brief = row["brief"]
-        documents, plan = brief["citations"], brief["retrieval_plan"]
+        documents = brief.get("generation_documents", brief["citations"])
+        plan = brief["retrieval_plan"]
         ids = [doc["chunk_id"] for doc in documents]
         if (not 1 <= len(ids) <= 6 or len(set(ids)) != len(ids)
                 or ids != plan["selected_chunk_ids"] or brief["index_id"] != identity["index_id"]):
