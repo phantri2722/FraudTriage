@@ -30,10 +30,24 @@ Merge vào `main` chỉ kích hoạt `release.yml`, không chạy lại bộ `ch
 Nếu commit chỉ đổi `docs/**`, README, tài liệu contracts hoặc workflow, release
 không tự chạy; vẫn có thể chạy thủ công khi cần. Thay đổi code/runtime hoặc
 cấu hình deploy ngoài thư mục workflow vẫn kích hoạt release bình thường.
-Workflow release build hai image gắn commit, lưu digest, chạy Cloud Run Job.
-Job tải dataset Sparkov vào bucket, train model, đánh giá candidate và champion trên cùng CSV,
-ghi `gate.json`. Khi gate đạt, workflow kiểm tra champion chưa đổi từ lúc đánh giá,
-chép gói cấu hình sang VM qua IAP và gọi `vm-deploy.sh`.
+Workflow release build hai image gắn commit và lưu digest. Bước chọn model so sánh
+commit hiện tại với **release ứng dụng đã deploy thành công gần nhất** trong
+`champion.json`, không chỉ với commit trước lần push. Vì vậy thay đổi ML từ một
+release lỗi trước đó vẫn được phát hiện.
+
+Chỉ train khi đổi `ml/**` (trừ tests/notebooks/tài liệu), `backend/app/scoring/**`,
+`deploy/ml_job.py`, `scripts/download_data.py`, Dockerfile hoặc các file khai báo/khóa
+dependency Python. Khi đó Cloud Run Job train và đánh giá candidate/champion trên
+cùng CSV, ghi `gate.json`; chỉ deploy khi gate đạt. Thay đổi giao diện, Brief,
+case hoặc monitoring dùng lại model hiện hành, bỏ qua train và gate mới. Lần đầu
+chưa có champion phải train; Run workflow có cờ `force_train` để chủ động train lại.
+Danh sách file được quản lý trong `deploy/release_plan.py`.
+Nếu đổi cấu hình ML trong GitHub Variables (ví dụ `ML_MAX_REVIEW_RATE`), chạy thủ công
+với `force_train` vì thay đổi ngoài Git không có trong diff. Artifact đã có cho cùng
+Git SHA vẫn được giữ để retry release an toàn; muốn train artifact mới cần commit mới.
+
+Cả hai nhánh đều kiểm tra champion chưa đổi trước khi deploy, chép gói cấu hình
+sang VM qua IAP và gọi `vm-deploy.sh` với phiên bản model được chọn.
 
 Trong GitHub → Actions → workflow release → **Summary**, job `ml` hiển thị bảng
 model cũ/mới (PR-AUC, AP, Recall@Top1%, Precision/Recall/F1 tại ngưỡng review, tỷ lệ review,
@@ -44,16 +58,17 @@ Các file `candidate_evaluation.json`, `baseline_evaluation.json`, `gate.json` v
 `summary.md` được đính kèm trong artifact `ml-comparison-<commit_sha>` để tải xuống.
 Gate PASS chưa đồng nghĩa deploy thành công; kiểm tra riêng job `deploy`.
 
-Để hiện lại điểm của một release đã có mà không train/deploy lại, vào **Run workflow**,
-điền full Git SHA vào `report_release_id`. Lượt chạy chỉ đọc báo cáo trên GCS và
-hiển thị Summary/artifact; các job images/ML/deploy bị bỏ qua. Để trống input này
-thì workflow vẫn thực hiện full release như trước. Thay đổi riêng renderer bảng
-điểm hoặc test của renderer cũng không tự kích hoạt release production.
+Run workflow phát hành ứng dụng và tự chọn train hay dùng lại model; chỉ bật
+`force_train` khi cần chạy ML dù không đổi đầu vào. Không còn job xem lại báo cáo
+release cũ. Bảng so sánh và artifact vẫn được tạo trong những release có chạy ML.
 
-Script VM tải model theo commit, so checksum, pull image theo digest, chạy migration/setup,
+Script VM tải model theo `model_release_id` đã chọn (có thể khác commit ứng dụng), so checksum, pull image theo digest, chạy migration/setup,
 khởi động stack và gửi giao dịch smoke. Sau khi VM khỏe, workflow ghi manifest vào
 `releases/<commit>.json` rồi cập nhật `champion.json`. `champion.json` là con trỏ baseline
-hiện hành cho pipeline này. Hiện chưa đăng ký artifact vào Vertex AI Model Registry.
+hiện hành cho pipeline này. Manifest giữ riêng `release_id` của ứng dụng và
+`model_release_id`/`model_uri`; manifest cũ được hiểu là hai phiên bản trùng nhau.
+Job train dùng `model_release_id` để đánh giá champion sau các lần deploy chỉ đổi ứng dụng.
+Hiện chưa đăng ký artifact vào Vertex AI Model Registry.
 
 ## Quy tắc vận hành
 

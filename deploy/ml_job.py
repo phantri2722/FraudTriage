@@ -41,7 +41,7 @@ def main() -> None:
     champion = root / "champion.json"
     if champion.exists():
         pointer = json.loads(champion.read_text(encoding="utf-8"))
-        old_release = pointer["release_id"]
+        old_release = pointer.get("model_release_id", pointer["release_id"])
         if len(old_release) != 40 or any(c not in "0123456789abcdef" for c in old_release):
             raise ValueError("Invalid champion release ID")
         old_artifact = root / "runs" / old_release / "model.joblib"
