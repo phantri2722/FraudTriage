@@ -67,7 +67,7 @@ def test_workflow_stale_writes_permissions_and_audit(factory):
     assert forbidden.value.status_code == 403
     assert act(factory, "tx-case", close, lead)["outcome"] == "inconclusive"
     with factory() as session:
-        assert session.scalar(select(func.count()).select_from(Audit)) == 4
+        assert session.scalar(select(func.count()).select_from(Audit)) == 5
 
 
 def test_case_api_pagination_role_enforcement_and_detail(factory):

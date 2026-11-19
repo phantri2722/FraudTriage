@@ -1,0 +1,28 @@
+groups:
+  - name: fraudtriage
+    rules:
+      - alert: FraudServiceMetricsUnavailable
+        expr: up{job="fraudtriage"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Metrics endpoint unavailable: {{ $labels.instance }}"
+          runbook: "docs/monitoring.md#xu-ly-canh-bao"
+      - alert: FraudOutboxStalled
+        expr: fraud_outbox_oldest_seconds > 60
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Outbox pending for over one minute: {{ $labels.instance }}"
+      - alert: FraudQualityReportStale
+        expr: time() - fraud_quality_report_timestamp_seconds > 1200 or fraud_quality_report_ready == 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Quality aggregation missing or stale"
+      - alert: FraudScoringLatencyHigh
+        expr: fraud_quality_scoring_p95_seconds > 0.5 and fraud_quality_predictions >= 100
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Scoring p95 exceeds 500 ms on the seven-day report; inspect recent traffic"

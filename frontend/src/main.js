@@ -1,4 +1,6 @@
 import "./style.css";
+import { bindFeedback, feedbackForms } from "./feedback.js";
+import { monitoring, resetMonitoring } from "./monitoring.js";
 
 const root = document.querySelector("#app");
 const state = {
@@ -37,6 +39,10 @@ const briefStatuses = {
   completed: "Brief sẵn sàng",
   failed: "Brief thất bại",
 };
+const reviewStatuses = {
+  pending: "Chờ xác minh", approved: "Đã xác minh", rejected: "Không chấp nhận",
+  disputed: "Cần làm rõ", superseded: "Đã có kết luận mới",
+};
 const esc = (value) =>
   String(value ?? "—").replace(
     /[&<>"']/g,
@@ -45,7 +51,7 @@ const esc = (value) =>
         c
       ],
   );
-const date = (value) => (value ? new Date(value).toLocaleString("vi-VN") : "—");
+const date = (value) => (value ? new Date(value).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "—");
 const score = (value) => (value == null ? "Chưa có" : Number(value).toFixed(4));
 const badge = (value) =>
   `<span class="badge ${esc(value)}">${esc(priorities[value] || statuses[value] || value)}</span>`;
@@ -122,13 +128,32 @@ function login() {
 function chrome() {
   return `<header><a class="wordmark" href="/">FT<span>↗</span> <strong>FraudTriage</strong></a>
     <nav><button type="button" class="nav-item ${state.screen === "queue" ? "nav-active" : ""}" data-screen="queue" ${state.screen === "queue" ? 'aria-current="page"' : ""}>Hàng đợi điều tra</button>
-      <button type="button" class="nav-item ${state.screen === "simulator" ? "nav-active" : ""}" data-screen="simulator" ${state.screen === "simulator" ? 'aria-current="page"' : ""}>Môi trường mô phỏng</button></nav>
+      <button type="button" class="nav-item ${state.screen === "simulator" ? "nav-active" : ""}" data-screen="simulator" ${state.screen === "simulator" ? 'aria-current="page"' : ""}>Môi trường mô phỏng</button>
+      <button type="button" class="nav-item ${state.screen === "monitoring" ? "nav-active" : ""}" data-screen="monitoring" ${state.screen === "monitoring" ? 'aria-current="page"' : ""}>Monitoring & Đánh giá</button></nav>
     <div class="user"><span class="avatar">${state.user.role === "lead" ? "RL" : "AN"}</span>
       <div>${state.user.role === "lead" ? "Risk Lead" : "Analyst"}<small>${esc(state.user.name)}</small></div>
       <button id="logout" class="quiet">Thoát</button></div></header>`;
 }
 
 function shell() {
+  if (state.screen === "monitoring") {
+    const monitoringUser = state.user;
+    monitoring({ root, api, chrome, bindChrome, user: state.user,
+      isActive: () => state.user === monitoringUser && state.screen === "monitoring",
+      openCase: async (id) => {
+        try {
+          state.selected = await api(`/cases/${encodeURIComponent(id)}`);
+          state.screen = "queue"; state.error = ""; shell();
+        } catch {
+          try {
+            state.transaction = await api(`/transactions/${encodeURIComponent(id)}`);
+            state.selected = null; state.screen = "queue"; state.error = ""; shell();
+          } catch (error) { state.error = error.message; state.screen = "queue"; shell(); }
+        }
+      },
+    });
+    return;
+  }
   if (state.screen === "simulator") {
     simulator();
     return;
@@ -357,11 +382,22 @@ function details() {
                 : "Copilot đang xử lý. Bạn có thể tiếp tục review dữ liệu trong lúc chờ."
             }</div>`
       }</section>
+    ${feedbackForms(c, state.user)}
     ${
       c.status === "closed"
-        ? `<div class="decision">Kết quả chuyên viên: <strong>${esc(c.outcome)}</strong></div>`
+        ? `<div class="decision">Kết quả chuyên viên: <strong>${esc(c.outcome)}</strong>
+          <small>Kết luận dùng cho đánh giá chất lượng: ${esc(reviewStatuses[c.latest_label?.status] || "Chưa có đề xuất xác minh")}</small></div>
+          ${state.user.role === "lead" || c.assignee === state.user.name ? `<details class="label-correction"><summary>Bổ sung bằng chứng / điều chỉnh kết luận</summary>
+          <form id="label-correction" class="quality-form" data-request-id="${crypto.randomUUID()}">
+          <label>Kết luận<select name="outcome"><option value="inconclusive">Chưa đủ căn cứ</option><option value="legitimate">Giao dịch hợp lệ</option><option value="confirmed_fraud">Có gian lận</option></select></label>
+          <label>Nguồn bằng chứng<select name="evidence_source"><option value="investigation">Điều tra</option><option value="customer_verification">Xác minh khách hàng</option><option value="chargeback">Đối soát / chargeback</option><option value="other">Nguồn khác</option></select></label>
+          <label>Tham chiếu bằng chứng<input name="evidence_reference" minlength="5" maxlength="1000" required></label>
+          <label>Lý do<textarea name="reason" minlength="5" maxlength="4000" required></textarea></label><button>Gửi kết luận mới để xác minh</button></form></details>` : ""}`
         : `<section class="actions"><h3>Ghi nhận xử lý</h3><form id="action-form"><label>Thao tác<select name="action">${actions.map((x) => `<option value="${x}">${names[x]}</option>`).join("")}</select></label>
       <label id="outcome-label" hidden>Kết quả<select name="outcome"><option value="inconclusive">Chưa đủ căn cứ</option><option value="legitimate">Hợp lệ theo đánh giá chuyên viên</option><option value="confirmed_fraud">Gian lận theo đánh giá chuyên viên</option></select></label>
+      <div id="evidence-fields" hidden><label>Nguồn bằng chứng<select name="evidence_source"><option value="investigation">Điều tra</option><option value="customer_verification">Xác minh khách hàng</option><option value="chargeback">Đối soát / chargeback</option><option value="other">Nguồn khác</option></select></label>
+        <label>Tham chiếu bằng chứng<input name="evidence_reference" minlength="5" maxlength="1000" placeholder="Mã hồ sơ xác minh / đối soát"></label>
+        <small>Kết luận sẽ được gửi để người khác xác minh trước khi tính chất lượng.</small></div>
       <label>Lý do / ghi chú<textarea name="reason" minlength="5" maxlength="4000" required placeholder="Ghi rõ dữ kiện đã đối chiếu và lý do cho bước tiếp theo…"></textarea></label>
       <button type="submit" ${state.busy ? "disabled" : ""}>${state.busy ? "Đang lưu…" : "Lưu vào hồ sơ →"}</button></form></section>`
     }
@@ -388,6 +424,7 @@ function bindChrome() {
       state.simulation = { running: false, results: [], error: "", config: null };
       state.error = "";
       state.message = "";
+      resetMonitoring();
       login();
     } catch (error) {
       state.error = error.message;
@@ -400,13 +437,29 @@ function bindChrome() {
       if (state.screen === button.dataset.screen) return;
       state.screen = button.dataset.screen;
       if (state.screen === "queue") refresh(false);
-      else simulator();
+      else shell();
     };
   });
 }
 
 function bind() {
   bindChrome();
+  if (state.selected) bindFeedback(state.selected, api, async (message) => {
+    state.message = message; await refresh(false);
+  });
+  document.querySelector("#label-correction")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.target, fields = Object.fromEntries(new FormData(form));
+    form.querySelector("button").disabled = true;
+    try {
+      await api(`/reviews/assignments/${encodeURIComponent(state.selected.id)}/labels`, {
+        method: "POST", body: JSON.stringify({ ...fields, request_id: form.dataset.requestId,
+          supersedes: state.selected.latest_label?.id || null }),
+      });
+      state.message = "Đã gửi kết luận mới. Kết luận đã xác minh trước đó được giữ đến khi bản mới được duyệt.";
+      await refresh(false);
+    } catch (error) { state.error = error.message; shell(); }
+  });
   document.querySelector("#refresh").onclick = () => refresh();
   document.querySelector("#filters").onchange = (event) => {
     state[event.target.name] = event.target.value;
@@ -454,6 +507,8 @@ function bind() {
     form.elements.action.onchange = () => {
       document.querySelector("#outcome-label").hidden =
         form.elements.action.value !== "close";
+      document.querySelector("#evidence-fields").hidden = form.elements.action.value !== "close";
+      form.elements.evidence_reference.required = form.elements.action.value === "close";
     };
     form.onsubmit = async (event) => {
       event.preventDefault();
@@ -464,7 +519,11 @@ function bind() {
         reason: input.reason,
         expected_version: state.selected.version,
       };
-      if (input.action === "close") body.outcome = input.outcome;
+      if (input.action === "close") {
+        body.outcome = input.outcome;
+        body.evidence_source = input.evidence_source;
+        body.evidence_reference = input.evidence_reference;
+      }
       state.busy = true;
       state.error = "";
       state.message = "";

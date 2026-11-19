@@ -1,4 +1,5 @@
 from functools import lru_cache
+from math import isfinite
 from typing import Literal
 
 from pydantic import Field, SecretStr, model_validator
@@ -41,11 +42,18 @@ class Settings(BaseSettings):
     max_ingest_per_second: int = 250
     max_attempts: int = 4
     llm_timeout: float = 90
+    monitoring_low_sample_rate: float = Field(default=.01, ge=0, le=1, allow_inf_nan=False)
+    monitoring_interval_seconds: int = Field(default=300, ge=30)
+    monitoring_token_prices: dict[str, tuple[float, float]] = Field(default_factory=dict)
+    monitoring_price_version: str = "unconfigured"
 
     @model_validator(mode="after")
     def check_retrieval_weights(self):
         if self.rag_bm25_weight + self.rag_vector_weight <= 0:
             raise ValueError("At least one retrieval weight must be positive")
+        if any(not isfinite(price) or price < 0 for prices in self.monitoring_token_prices.values()
+               for price in prices):
+            raise ValueError("Monitoring token prices must be finite and nonnegative")
         return self
 
 

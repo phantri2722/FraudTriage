@@ -9,6 +9,14 @@ from app.copilot.models import BriefJob
 from app.core.config import settings
 from app.core.db import Inbox, Outbox
 from app.ingestion.models import Transaction
+from app.monitoring.models import (
+    Assignment,
+    BriefSnapshot,
+    EvaluationRun,
+    Feedback,
+    LabelReview,
+    Prediction,
+)
 from app.scoring.models import FeatureHistory, ScoringResult
 from sqlalchemy import MetaData, create_engine, pool, text
 from sqlalchemy.engine import Connection, make_url
@@ -20,7 +28,8 @@ dialect = external.dialect.name if external is not None else make_url(url).get_b
 MODELS = {
     "ingestion": [Transaction],
     "scoring": [ScoringResult, FeatureHistory],
-    "cases": [Case, Audit, User, Session, LoginAttempt],
+    "cases": [Case, Audit, User, Session, LoginAttempt, Prediction, BriefSnapshot,
+              Feedback, LabelReview, Assignment, EvaluationRun],
     "copilot": [BriefJob],
 }
 target_metadata = MetaData()

@@ -1,5 +1,7 @@
 # FraudTriage
 
+Monitoring sau deploy: xem [hướng dẫn feedback, duyệt kết luận và dashboard chất lượng](docs/monitoring.md).
+
 Hệ thống điều tra giao dịch mô phỏng, theo [kiến trúc nhóm](docs/architecture.md):
 các service tách trách nhiệm, giao tiếp bất đồng bộ bằng RabbitMQ, một PostgreSQL
 với schema tách quyền ghi. LLM không nằm trong đường scoring.

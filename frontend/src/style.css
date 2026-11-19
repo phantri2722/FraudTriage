@@ -901,3 +901,28 @@ footer {
     margin-top: 14px;
   }
 }
+/* Post-deployment feedback and review workspace. */
+.quality-tabs, .monitoring-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 20px 0; }
+.monitoring-toolbar label { min-width: 190px; }
+.quality-tabs button { white-space: normal; }
+.quality-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; margin: 24px 0; }
+.quality-card { border: 1px solid var(--line, #dce3e0); background: var(--surface, #fff); border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 12px; }
+.quality-card strong { font-size: 1.55rem; overflow-wrap: anywhere; }
+.quality-card small, .quality-note { color: #53665c; line-height: 1.6; }
+.quality-table, .quality-empty { padding: 24px; margin: 20px 0; }
+.quality-table h2 { margin-bottom: 18px; }
+.quality-review { padding: 20px 0; border-bottom: 1px solid #dce3e0; overflow-wrap: anywhere; }
+.quality-review p { margin: 9px 0; }
+.quality-form { display: grid; gap: 14px; max-width: 700px; margin: 18px 0; }
+.quality-form label { display: grid; gap: 7px; }
+.quality-form textarea { min-height: 80px; }
+.quality-form button { justify-self: start; }
+.feedback-section, .label-correction { border-top: 1px solid #dce3e0; padding: 22px 0; margin-top: 16px; }
+.feedback-section > p { line-height: 1.6; color: #53665c; }
+.decision small { display: block; margin-top: 10px; }
+.monitoring-main pre { max-height: 360px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 1100px) {
+  header nav { flex-wrap: wrap; height: auto; gap: 4px 12px; }
+  header .nav-item { min-height: 36px; }
+  .quality-table { padding: 16px; }
+}

@@ -66,7 +66,8 @@ def summarize(report):
     for key in METRICS:
         values = [r["ragas"][key]["value"] for r in rows if key in r.get("ragas", {})]
         report["summary"][f"ragas_{key}"] = mean(values) if values else None
-    latencies = sorted(r["brief"]["generation_latency_ms"] for r in rows if "brief" in r)
+    latencies = sorted(r["brief"]["generation_latency_ms"] for r in rows
+                       if isinstance(r.get("brief", {}).get("generation_latency_ms"), (int, float)))
     report["summary"]["generation_p95_ms"] = (
         latencies[max(0, math.ceil(.95 * len(latencies)) - 1)] if latencies else None)
 

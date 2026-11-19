@@ -9,6 +9,15 @@ from app.auth.dependencies import Principal, require
 from app.cases.models import Audit, Case
 from app.core.db import emit, now
 from app.core.events import Event, derived
+from app.monitoring.models import LabelReview
+from app.monitoring.service import (
+    LabelInput,
+    current_feedback,
+    digest,
+    project,
+    propose_label,
+    record,
+)
 
 
 class Action(BaseModel):
@@ -17,9 +26,12 @@ class Action(BaseModel):
     expected_version: int = Field(ge=1)
     reason: str = Field(min_length=5, max_length=4000)
     outcome: Literal["confirmed_fraud", "legitimate", "inconclusive"] | None = None
+    evidence_source: Literal["customer_verification", "investigation", "chargeback", "other"] = "investigation"
+    evidence_reference: str | None = Field(default=None, min_length=5, max_length=1000)
 
 
 def event_handler(session: Session, event: Event) -> None:
+    project(session, event)
     row = session.get(Case, event.transaction_id, with_for_update=True)
     if event.event_type.startswith("brief."):
         if row is None:
@@ -60,6 +72,11 @@ def event_handler(session: Session, event: Event) -> None:
 def view(session: Session, row: Case, include_audit: bool = False) -> dict[str, Any]:
     result = {**row.data, "version": row.version}
     if include_audit:
+        result["feedback"] = [record(r) for r in current_feedback(session, row.id)]
+        latest_label = session.scalar(select(LabelReview).where(
+            LabelReview.transaction_id == row.id).order_by(
+                LabelReview.created_at.desc(), LabelReview.id.desc()).limit(1))
+        result["latest_label"] = record(latest_label) if latest_label else None
         result["audit"] = [
             {"actor": a.actor, "action": a.action, "reason": a.reason,
              "version": a.version, "detail": a.detail, "at": a.created_at.isoformat()}
@@ -99,6 +116,12 @@ def act(
             if action.outcome is None:
                 raise HTTPException(422, "Closing a case requires an analyst outcome")
             data.update(status="closed", outcome=action.outcome)
+            propose_label(session, case_id, LabelInput(
+                request_id=f"close-{digest([case_id, action.expected_version])}", outcome=action.outcome,
+                evidence_source=action.evidence_source,
+                evidence_reference=action.evidence_reference or "Legacy close: evidence not supplied",
+                reason=action.reason,
+            ), user, automatic=True)
         data["updated_at"] = now().isoformat()
         result = session.execute(update(Case).where(
             Case.id == case_id, Case.version == action.expected_version,

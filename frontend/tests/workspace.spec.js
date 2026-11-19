@@ -136,7 +136,7 @@ test("analyst session survives reload, reads a transaction and performs audited 
       { timeout: 30000 },
     )
     .toBe(200);
-  // Authentication/review must work even while OpenAI is slow or unavailable.
+  // Authentication/review must work even while Gemini is slow or unavailable.
   await page.goto("/");
   await page.getByLabel("Tên đăng nhập").fill("analyst");
   await page.getByLabel("Mật khẩu", { exact: true }).fill(env.ANALYST_PASSWORD);
@@ -170,6 +170,10 @@ test("analyst session survives reload, reads a transaction and performs audited 
       await page
         .locator('#action-form select[name="action"]')
         .selectOption(action);
+      if (action === "close") {
+        await page.locator('#action-form select[name="evidence_source"]').selectOption("investigation");
+        await page.locator('#action-form input[name="evidence_reference"]').fill(`browser-evidence-${id}`);
+      }
       await page.getByLabel("Lý do / ghi chú").fill(reason);
       const response = page.waitForResponse(
         (r) =>
@@ -205,6 +209,11 @@ test("analyst session survives reload, reads a transaction and performs audited 
     await request.get(`/api/cases/${id}`, { headers: lead })
   ).json();
   expect(data.status).toBe("closed");
+  expect(data.latest_label).toMatchObject({
+    evidence_source: "investigation",
+    evidence_reference: `browser-evidence-${id}`,
+    status: "pending",
+  });
   expect(data.audit.map((a) => a.action)).toEqual(
     expect.arrayContaining(["created", "claim", "close"]),
   );
