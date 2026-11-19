@@ -2,10 +2,10 @@
 
 import argparse
 
-from app.cases.models import Audit, Case
+from app.cases.models import Case
+from app.cases.service import requeue_brief
 from app.core.config import settings
-from app.core.db import Outbox, database, emit
-from app.core.events import Event
+from app.core.db import database
 from sqlalchemy import select
 
 
@@ -21,28 +21,7 @@ def retry(factory, limit: int, *, dry_run: bool = False) -> int:
         if dry_run:
             return len(cases)
         for case in cases:
-            original = session.scalar(
-                select(Outbox)
-                .where(Outbox.event["event_type"].as_string() == "brief.requested")
-                .where(Outbox.event["transaction_id"].as_string() == case.id)
-                .order_by(Outbox.created_at.desc())
-                .limit(1)
-            )
-            if original is None:
-                raise RuntimeError(f"Missing brief request for case {case.id}")
-            request = Event.model_validate(original.event)
-            retry_event = Event(
-                event_type="brief.requested",
-                transaction_id=case.id,
-                correlation_id=request.correlation_id,
-                causation_id=request.event_id,
-                payload=request.payload,
-            )
-            case.data = {**case.data, "brief_status": "pending", "brief": None}
-            case.version += 1
-            session.add(Audit(case_id=case.id, actor="system", action="brief_retry",
-                              reason="Retry failed Brief with current Copilot", version=case.version))
-            emit(session, retry_event)
+            requeue_brief(session, case)
         return len(cases)
 
 

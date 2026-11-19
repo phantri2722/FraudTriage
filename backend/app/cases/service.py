@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.auth.dependencies import Principal, require
 from app.cases.models import Audit, Case
-from app.core.db import emit, now
+from app.core.db import Outbox, emit, now
 from app.core.events import Event, derived
 from app.monitoring.models import LabelReview
 from app.monitoring.service import (
@@ -28,6 +28,24 @@ class Action(BaseModel):
     outcome: Literal["confirmed_fraud", "legitimate", "inconclusive"] | None = None
     evidence_source: Literal["customer_verification", "investigation", "chargeback", "other"] = "investigation"
     evidence_reference: str | None = Field(default=None, min_length=5, max_length=1000)
+
+
+def requeue_brief(session: Session, row: Case, actor: str = "system") -> None:
+    if row.data.get("brief_status") != "failed":
+        raise HTTPException(409, "Only failed Briefs can be retried")
+    original = session.scalar(select(Outbox)
+        .where(Outbox.event["event_type"].as_string() == "brief.requested")
+        .where(Outbox.event["transaction_id"].as_string() == row.id)
+        .order_by(Outbox.created_at.desc()).limit(1))
+    if original is None:
+        raise HTTPException(409, "Missing original Brief request")
+    request = Event.model_validate(original.event)
+    emit(session, derived(request, "brief.requested", request.payload))
+    row.data = {**row.data, "brief_status": "pending", "brief": None,
+                "updated_at": now().isoformat()}
+    row.version += 1
+    session.add(Audit(case_id=row.id, actor=actor, action="brief_retry",
+                      reason="Retry failed Brief", version=row.version))
 
 
 def event_handler(session: Session, event: Event) -> None:
