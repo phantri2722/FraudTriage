@@ -50,6 +50,35 @@ def test_low_skips_case_and_unscored_enters_exception_queue(factory):
         assert session.get(Case, "failed").data["priority"] == "exception"
 
 
+def test_retry_brief_api_reuses_evidence_and_rejects_duplicate_or_unauthorized_requests(factory):
+    create_case(factory)
+    with factory.begin() as session:
+        row = session.get(Case, "tx-case")
+        row.data = {**row.data, "brief_status": "failed", "brief": {"error": "ValueError"}}
+        original = session.scalar(select(Outbox)).event
+    app = create_app(Settings(service="cases"), factory)
+    app.dependency_overrides[principal] = lambda: Principal("worker", "internal")
+    with TestClient(app) as client:
+        path = "/cases/tx-case/brief/retry"
+        assert client.post(path, json={"expected_version": 1}).status_code == 403
+        app.dependency_overrides[principal] = lambda: Principal("alice", "analyst")
+        assert client.post(path, json={"expected_version": 99}).status_code == 409
+        response = client.post(path, json={"expected_version": 1})
+        assert response.status_code == 202
+        assert response.json()["brief_status"] == "pending"
+        assert response.json()["brief"] is None
+        assert response.json()["audit"][-1]["action"] == "brief_retry"
+        assert client.post(path, json={"expected_version": 1}).status_code == 409
+        assert client.post(path, json={"expected_version": 2}).status_code == 409
+        assert client.post("/cases/missing/brief/retry", json={"expected_version": 1}).status_code == 404
+    with factory() as session:
+        events = [r.event for r in session.scalars(select(Outbox).order_by(Outbox.created_at))]
+        assert len(events) == 2
+        assert events[-1]["payload"] == original["payload"]
+        assert events[-1]["event_id"] != original["event_id"]
+        assert session.get(Case, "tx-case").data["result"]["score"] == .9
+
+
 def test_workflow_stale_writes_permissions_and_audit(factory):
     create_case(factory)
     analyst, lead = Principal("analyst", "analyst"), Principal("lead", "lead")

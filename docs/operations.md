@@ -86,3 +86,11 @@ uv run python scripts/fault_check.py
 Đây là kiểm chứng chức năng một máy, không phải chứng nhận HA/benchmark tải.
 Báo cáo ở reports/, ảnh browser test ở artifacts/, không commit các dữ liệu này.
 Brief kiểm tra schema/citation IDs chưa đủ chứng minh nội dung được nguồn hỗ trợ.
+
+Copilot sinh Brief một lần, sau đó sửa tối đa ba lần nếu sai schema hoặc nguồn
+tham chiếu. Mỗi lần sửa nhận lại bản trả lời trước và lý do bị từ chối. Log worker
+ghi job ID, lần thử và trường gây lỗi; bản ghi Brief giữ lý do, lịch sử lỗi và usage.
+Lỗi dịch vụ AI tiếp tục dùng retry có backoff của broker.
+Nếu vẫn thất bại, chi tiết hồ sơ hiển thị lý do và nút **Tạo lại Brief** cho
+analyst/lead. Thao tác gửi một sự kiện mới với evidence gốc, ghi audit và chuyển
+Brief về pending; yêu cầu trùng hoặc phiên bản hồ sơ cũ bị từ chối.

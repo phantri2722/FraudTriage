@@ -383,7 +383,7 @@ function details() {
           <small>Model: ${esc(b.model)} · Prompt: ${esc(b.prompt_version)}<br>Index: ${esc(b.index_id)}</small></details>`
           : `<div class="brief-placeholder">${
               c.brief_status === "failed"
-                ? `Brief chưa qua kiểm tra dữ kiện hoặc dịch vụ AI gặp lỗi. Bạn vẫn có thể điều tra và ghi nhận quyết định.`
+                ? `Không tạo được Brief: ${esc(b.error_reason || b.error || "Không rõ nguyên nhân")}. Bạn vẫn có thể điều tra và ghi nhận quyết định.<button id="retry-brief" type="button" ${state.busy ? "disabled" : ""}>Tạo lại Brief</button>`
                 : "Copilot đang xử lý. Bạn có thể tiếp tục review dữ liệu trong lúc chờ."
             }</div>`
       }</section>
@@ -506,6 +506,27 @@ function bind() {
       state.transaction = null;
     }
     shell();
+  };
+  const retryBrief = document.querySelector("#retry-brief");
+  if (retryBrief) retryBrief.onclick = async () => {
+    if (state.busy) return;
+    const selected = state.selected;
+    state.busy = true;
+    state.error = "";
+    shell();
+    try {
+      const result = await api(`/cases/${encodeURIComponent(selected.id)}/brief/retry`, {
+        method: "POST",
+        body: JSON.stringify({ expected_version: selected.version }),
+      });
+      if (state.selected?.id === selected.id) state.selected = result;
+      state.message = "Đã gửi yêu cầu tạo lại Brief.";
+    } catch (error) {
+      state.error = error.message;
+    } finally {
+      state.busy = false;
+      shell();
+    }
   };
   const form = document.querySelector("#action-form");
   if (form) {

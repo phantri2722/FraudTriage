@@ -28,17 +28,13 @@ def valid_brief():
         limitations=["Chưa có lịch sử tài khoản hoặc xác minh khách hàng."])
 
 
-@pytest.mark.parametrize("change", ["citation", "number", "field", "conclusion"])
+@pytest.mark.parametrize("change", ["citation", "field"])
 def test_reject_unsupported_brief(change):
     brief = valid_brief()
     if change == "citation":
         brief.checklist[0].chunk_ids = ["fabricated"]
-    elif change == "number":
-        brief.summary = "Số tiền là 999999."
-    elif change == "field":
-        brief.observations[0].evidence_paths = ["customer.history"]
     else:
-        brief.summary = "Đã xác nhận gian lận."
+        brief.observations[0].evidence_paths = ["customer.history"]
     with pytest.raises(ValueError):
         service.validate_brief(brief, EVIDENCE, DOCS)
 
@@ -59,7 +55,8 @@ def test_brief_schema_limits_model_citations_to_retrieved_evidence():
         "limitations", "risk", "score", "transaction.amt", "transaction.category",
         "transaction.trans_date_trans_time"]
     assert checklist["chunk_ids"]["items"]["enum"] == ["chunk-a"]
-    assert schema["properties"]["summary"]["pattern"] == "^[^0-9]*$"
+    assert "pattern" not in schema["properties"]["summary"]
+    assert "pattern" not in observation["text"]
     assert "enum" not in service.BRIEF_SCHEMA["properties"]["checklist"]["items"][
         "properties"]["chunk_ids"]["items"]
 
@@ -136,7 +133,8 @@ def test_invalid_checklist_length_records_safe_failure_diagnostics(tmp_path, mon
     assert invalid["checklist"][0]["action"] not in json.dumps(failures)
 
 
-def test_invalid_draft_fails_without_regeneration(tmp_path, monkeypatch):
+@pytest.mark.parametrize("valid_on", [None, 2, 4])
+def test_invalid_draft_repairs_up_to_three_times(tmp_path, monkeypatch, caplog, valid_on):
     engine = create_engine(f"sqlite:///{tmp_path / 'retry-draft.db'}")
     Base.metadata.create_all(engine)
     factory = sessionmaker(engine, expire_on_commit=False)
@@ -144,25 +142,38 @@ def test_invalid_draft_fails_without_regeneration(tmp_path, monkeypatch):
     calls = []
 
     def provider(model, instructions, prompt, schema):
-        calls.append(instructions)
+        calls.append(json.loads(prompt))
+        if len(calls) > 1:
+            assert calls[-1]["REPAIR"]["reason"] == (
+                "observations.0.evidence_paths: Brief cites a missing evidence field")
         brief = valid_brief()
-        if len(calls) == 1:
-            brief.summary = "Đã xác nhận gian lận."
+        if valid_on is None or len(calls) < valid_on:
+            brief.observations[0].evidence_paths = ["customer.history"]
         return brief.model_dump_json(), {}
 
     monkeypatch.setattr(service, "generate", provider)
     event = Event(event_type="brief.requested", transaction_id="tx", correlation_id="corr",
                   payload={"evidence": EVIDENCE})
-    with pytest.raises(ValueError) as error:
+    if valid_on is not None:
         consume_once(factory, event, service.event_handler)
-    assert error.value.generation_validation_failures == [
-        {"attempt": 1, "code": "schema_or_citation_validation"}]
-    consume_once(factory, event, lambda s, e: service.failed(s, e, error.value))
+    else:
+        with pytest.raises(ValueError) as error:
+            consume_once(factory, event, service.event_handler)
+        consume_once(factory, event, lambda s, e: service.failed(s, e, error.value))
     with factory() as session:
         data = session.get(BriefJob, event.event_id).data
-        assert data["status"] == "failed"
-        assert len(data["generation_attempt_usage"]) == 1
-    assert len(calls) == 1
+        assert len(data["generation_attempt_usage"]) == (valid_on or 4)
+        assert data["generation_attempts"] == (valid_on or 4)
+        assert len(data["generation_validation_failures"]) == (valid_on - 1 if valid_on else 4)
+        if valid_on is None:
+            assert data["status"] == "failed"
+            assert data["error_reason"] == (
+                "observations.0.evidence_paths: Brief cites a missing evidence field")
+        else:
+            assert data["summary"] == valid_brief().summary
+    assert len(calls) == (valid_on or 4)
+    assert event.event_id in caplog.text
+    assert "Brief cites a missing evidence field" in caplog.text
 
 
 def test_only_cited_sources_are_served_but_generation_context_is_preserved(tmp_path, monkeypatch):
@@ -244,9 +255,15 @@ def test_valid_merchant_first_use_is_not_retried_as_new_category(tmp_path, monke
     assert data["generation_validation_failures"] == []
 
 
-def test_exact_source_amount_is_allowed_in_factual_text():
+@pytest.mark.parametrize("text", [
+    "Số tiền nguồn là 950; cần đối chiếu chứng từ.",
+    "Số tiền là 999999.",
+    "Đã xác nhận gian lận.",
+    "Chưa có bằng chứng cho thấy khách hàng đã xác nhận.",
+])
+def test_factual_text_has_no_numeric_or_confirmation_filter(text):
     brief = valid_brief()
-    brief.summary = "Số tiền nguồn là 950; cần đối chiếu chứng từ."
+    brief.summary = text
     service.validate_brief(brief, EVIDENCE, DOCS)
 
 

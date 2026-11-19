@@ -1,13 +1,32 @@
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, Field
 from sqlalchemy import case, func, select
 
 from app.auth.dependencies import Principal, principal, require
 from app.cases.models import Case
-from app.cases.service import Action, act, view
+from app.cases.service import Action, act, requeue_brief, view
 
 router = APIRouter(prefix="/cases", tags=["cases"])
+
+
+class BriefRetry(BaseModel):
+    expected_version: int = Field(ge=1)
+
+
+@router.post("/{case_id}/brief/retry", status_code=202)
+def retry_brief(case_id: str, body: BriefRetry, request: Request,
+                user: Principal = Depends(principal)) -> dict[str, Any]:
+    require(user, "analyst", "lead")
+    with request.app.state.factory.begin() as session:
+        row = session.get(Case, case_id, with_for_update=True)
+        if row is None:
+            raise HTTPException(404, "Case not found")
+        if row.version != body.expected_version:
+            raise HTTPException(409, "Case changed; reload and retry with current version")
+        requeue_brief(session, row, user.name)
+        return view(session, row, include_audit=True)
 
 
 @router.get("")
