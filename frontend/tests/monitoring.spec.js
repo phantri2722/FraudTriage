@@ -15,7 +15,7 @@ function report() {
   };
 }
 
-test("monitoring shows sample denominators, filters and review rejection", async ({page}) => {
+test("monitoring shows sample denominators and confirmed conclusions", async ({page}) => {
   const errors = []; page.on("pageerror", (e) => errors.push(e.message));
   const requests = [];
   await page.route("**/api/**", async (route) => {
@@ -27,10 +27,9 @@ test("monitoring shows sample denominators, filters and review rejection", async
       return route.fulfill({json:{report:report(),outbox_pending:0,refresh_interval_seconds:300}});
     }
     if (path.pathname === "/api/reviews/labels") return route.fulfill({json:{total:1,items:[{
-      id:"label-1",transaction_id:"case-1",actor:"alice",outcome:"confirmed_fraud",status:"pending",
+      id:"label-1",transaction_id:"case-1",actor:"alice",outcome:"confirmed_fraud",status:"approved",
       evidence_source:"investigation",evidence_reference:"evidence-123",reason:"Verified transaction",version:1,
     }]}});
-    if (path.pathname.endsWith("/adjudications")) return route.fulfill({status:409,json:{detail:"Stale label"}});
     return route.fulfill({status:404,json:{detail:"Not found"}});
   });
   await page.goto("/");
@@ -40,11 +39,10 @@ test("monitoring shows sample denominators, filters and review rejection", async
   await expect.poll(() => requests.includes("30")).toBe(true);
   await page.getByRole("tab",{name:"Retrieval & Brief"}).click();
   await expect(page.getByText("75.0% · 3/4",{exact:true})).toBeVisible();
-  await page.getByRole("tab",{name:"Duyệt kết luận"}).click();
-  await expect(page.getByText("evidence-123",{exact:false})).toBeVisible();
-  await page.getByLabel("Lý do xác minh").fill("Reviewed independently");
-  await page.getByRole("button",{name:"Lưu xác minh"}).click();
-  await expect(page.getByRole("alert")).toContainText("đã thay đổi");
+  await page.getByRole("tab",{name:"Kết luận",exact:true}).click();
+  await expect(page.getByText("Verified transaction",{exact:true})).toBeVisible();
+  await expect(page.getByText("evidence-123",{exact:false})).toHaveCount(0);
+  await expect(page.locator(".adjudication-form")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -104,7 +102,7 @@ test("mobile monitoring displays unknown metrics without inventing zero percent"
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test("analyst claims a Low audit and submits evidence without creating a case", async ({page}) => {
+test("analyst claims a Low audit and submits a conclusion without an evidence reference", async ({page}) => {
   const assignment = {id:"low-1",transaction_id:"low-1",status:"pending",assignee:null,
     version:1,probability:.01,result:{transaction:{amt:100,category:"shopping_net"}}};
   let proposed = null;
@@ -132,9 +130,10 @@ test("analyst claims a Low audit and submits evidence without creating a case", 
   await expect(page.locator("#assignment-label")).toHaveCount(0);
   await page.getByRole("button",{name:"Nhận kiểm định"}).click();
   await page.getByRole("combobox",{name:"Kết luận",exact:true}).selectOption("legitimate");
-  await page.getByLabel("Tham chiếu bằng chứng").fill("customer-confirmation-123");
+  await expect(page.getByLabel("Tham chiếu bằng chứng")).toHaveCount(0);
   await page.getByLabel("Lý do",{exact:true}).fill("Khách hàng xác nhận đã giao dịch");
-  await page.getByRole("button",{name:"Gửi kết luận để xác minh"}).click();
-  await expect(page.locator(".success")).toContainText("Đã gửi kết luận");
-  expect(proposed).toMatchObject({outcome:"legitimate",evidence_reference:"customer-confirmation-123",supersedes:null});
+  await page.getByRole("button",{name:"Xác nhận kết luận"}).click();
+  await expect(page.locator(".success")).toContainText("Đã lưu kết luận");
+  expect(proposed).toMatchObject({outcome:"legitimate",supersedes:null});
+  expect(proposed).not.toHaveProperty("evidence_reference");
 });

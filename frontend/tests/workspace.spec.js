@@ -199,7 +199,7 @@ test("analyst session survives reload, reads a transaction and performs audited 
         .selectOption(action);
       if (action === "close") {
         await page.locator('#action-form select[name="evidence_source"]').selectOption("investigation");
-        await page.locator('#action-form input[name="evidence_reference"]').fill(`browser-evidence-${id}`);
+        await expect(page.locator('#action-form input[name="evidence_reference"]')).toHaveCount(0);
       }
       await page.getByLabel("Lý do / ghi chú").fill(reason);
       const response = page.waitForResponse(
@@ -238,8 +238,8 @@ test("analyst session survives reload, reads a transaction and performs audited 
   expect(data.status).toBe("closed");
   expect(data.latest_label).toMatchObject({
     evidence_source: "investigation",
-    evidence_reference: `browser-evidence-${id}`,
-    status: "pending",
+    evidence_reference: null,
+    status: "approved",
   });
   expect(data.audit.map((a) => a.action)).toEqual(
     expect.arrayContaining(["created", "claim", "close"]),

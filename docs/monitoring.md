@@ -6,11 +6,11 @@ Trong hồ sơ có brief hoàn tất, chuyên viên đã nhận việc có thể
 
 - Đánh giá brief hữu ích hay chưa, chọn lỗi và ghi nhận xét.
 - Chấm từng nguồn: phù hợp trực tiếp, liên quan một phần hoặc không phù hợp. Có thể báo thiếu hướng dẫn.
-- Đóng case với kết luận và tham chiếu bằng chứng. Kết luận được gửi cho người khác xác minh, chưa tính ngay vào chất lượng.
+- Đóng case với kết luận và lý do. Một chuyên viên xác nhận là đủ, kết luận có hiệu lực ngay và được dùng trong lần tổng hợp tiếp theo. Không yêu cầu mã tham chiếu bằng chứng vì hệ thống chưa có chức năng quản lý bằng chứng.
 
-Lead mở **Monitoring & Đánh giá → Duyệt kết luận** để xem bằng chứng và chấp nhận, yêu cầu làm rõ hoặc từ chối. Không tự duyệt kết luận của mình. Nếu Lead là người đóng case thì cần một Lead khác xác minh; có thể để Analyst điều tra và đóng, Lead kiểm tra lại.
+**Monitoring & Đánh giá → Kết luận** hiển thị lịch sử kết luận của chuyên viên. Không có bước Lead duyệt hoặc yêu cầu người xác nhận thứ hai.
 
-Nếu có bằng chứng mới sau khi đóng case, mở **Bổ sung bằng chứng / điều chỉnh kết luận**. Kết luận mới chờ duyệt; kết luận đã được xác minh trước đó vẫn được dùng đến khi bản mới được chấp nhận. Kết luận trong hồ sơ gốc và score không bị ghi đè.
+Nếu cần thay đổi đánh giá sau khi đóng case, mở **Điều chỉnh kết luận** và ghi lý do. Kết luận mới có hiệu lực ngay; giữ lịch sử kết luận trước đó để truy vết. Score không bị ghi đè.
 
 Tab **Kiểm định Low** chứa mẫu Low được lấy ngẫu nhiên. Nhận kiểm định, đối chiếu dữ kiện và gửi kết luận có bằng chứng. Không mở case điều tra hoặc thay risk của các giao dịch này.
 
@@ -19,7 +19,7 @@ Tab **Kiểm định Low** chứa mẫu Low được lấy ngẫu nhiên. Nhận
 - **Fraud:** số giao dịch, số nhãn đã xác minh, cảnh báo đúng/sai, fraud trong mẫu Low, phân tổ theo model/routing version.
 - **Retrieval & Brief:** brief hữu ích, nguồn phù hợp, loại lỗi và hướng dẫn bị thiếu; kết quả judge nếu đã chạy.
 - **Vận hành:** unscored, brief failed, scoring/brief p95, outbox Cases và token đã ghi nhận.
-- **Duyệt kết luận**, **Kiểm định Low**, **Phản hồi:** danh sách thao tác và lịch sử, có phân trang.
+- **Kết luận**, **Kiểm định Low**, **Phản hồi:** danh sách thao tác và lịch sử, có phân trang.
 
 Bộ lọc 7/30/90 ngày áp dụng cho báo cáo tổng hợp theo thời điểm Cases nhận kết quả scoring. Danh sách thao tác hiển thị toàn bộ thời gian và có ghi chú riêng. Nhãn đến muộn sẽ cập nhật lại các báo cáo còn trong cửa sổ. Thời gian lưu UTC, hiển thị giờ Việt Nam.
 
@@ -55,7 +55,7 @@ docker compose exec -T case-service python scripts/backfill_monitoring.py
 docker compose exec -T case-service python -c "from app.core.config import settings; from app.core.db import database; from app.monitoring.service import refresh_reports; refresh_reports(database(settings().database_url)[1])"
 ```
 
-Backfill chạy lại được, không sửa case/score. Outcome cũ được đưa vào trạng thái chờ; phải bổ sung bằng chứng trước khi duyệt. Low lịch sử không có trong schema Cases nên không backfill được bằng công cụ này. Dữ liệu backfill cần đọc cùng giới hạn này khi so sánh chất lượng.
+Backfill chạy lại được, không sửa case/score. Outcome cũ của chuyên viên được ghi nhận có hiệu lực ngay. Low lịch sử không có trong schema Cases nên không backfill được bằng công cụ này. Dữ liệu backfill cần đọc cùng giới hạn này khi so sánh chất lượng.
 
 ## Cấu hình
 

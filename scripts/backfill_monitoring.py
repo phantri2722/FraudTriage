@@ -1,4 +1,4 @@
-"""Idempotently import existing Cases snapshots and outcomes as unverified proposals.
+"""Idempotently import existing Cases snapshots and outcomes as confirmed analyst conclusions.
 
 Never changes the original cases, scores, or outcomes. Low transactions from before
 monitoring are unavailable in the Cases schema and cannot be reconstructed here.
@@ -44,11 +44,11 @@ def main() -> None:
                         Audit.action == "close").order_by(Audit.created_at.desc()).limit(1))
                     propose_label(session, case.id, LabelInput(
                         request_id=f"backfill-{digest(case.id)}", outcome=case.data["outcome"],
-                        evidence_source="investigation", evidence_reference="Legacy close: add evidence",
+                        evidence_source="investigation",
                         reason=audit.reason if audit else "Imported historical case outcome",
                     ), Principal(audit.actor if audit else "historical-import", "analyst"), automatic=True)
                 count += 1
-        print(f"Imported {count} case snapshots. Historical outcomes remain unverified.")
+        print(f"Imported {count} case snapshots. Historical analyst conclusions are effective immediately.")
     finally:
         engine.dispose()
 

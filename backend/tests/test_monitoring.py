@@ -68,7 +68,7 @@ def feedback_body(**updates):
 
 def label_body(**updates):
     return {"request_id": "label-request-1", "outcome": "confirmed_fraud",
-            "evidence_source": "customer_verification", "evidence_reference": "verification-123",
+            "evidence_source": "customer_verification",
             "reason": "Verified with independent investigation", **updates}
 
 
@@ -151,45 +151,46 @@ def test_low_sample_is_durable_without_opening_case_and_requires_claim(context):
     assert client.post("/reviews/assignments/low/labels", json=label_body()).status_code == 200
 
 
-def test_label_requires_other_lead_and_approved_label_changes_denominators(context):
-    client, factory, app = context
+def test_one_analyst_confirmation_immediately_changes_report(context):
+    client, factory, _ = context
     score(factory)
     label = client.post("/reviews/assignments/high/labels", json=label_body()).json()
-    decision = {"expected_version": 1, "decision": "approved", "reason": "Evidence reviewed independently"}
-    assert client.post(f"/reviews/labels/{label['id']}/adjudications", json=decision).status_code == 403
-    as_lead(app, "alice")
-    assert client.post(f"/reviews/labels/{label['id']}/adjudications", json=decision).status_code == 403
-    with factory() as session:
-        assert build_report(session)["review_precision"]["value"] is None
-    as_lead(app)
-    assert client.post(f"/reviews/labels/{label['id']}/adjudications", json=decision).status_code == 200
-    assert client.post(f"/reviews/labels/{label['id']}/adjudications", json=decision).status_code == 409
+    assert label["status"] == "approved"
+    assert label["actor"] == "alice"
+    assert client.post(f"/reviews/labels/{label['id']}/adjudications", json={}).status_code == 404
     with factory() as session:
         report = build_report(session)
         assert report["review_precision"]["value"] == 1
         assert report["confusion"] == {"tp": 1, "fp": 0, "tn": 0, "fn": 0}
-        assert report["recall"] is None
+        assert report["labels_pending"] == 0
 
 
-def test_correction_keeps_old_verified_label_until_new_approval(context):
-    client, factory, app = context
+def test_same_analyst_correction_is_effective_immediately_and_preserves_history(context):
+    client, factory, _ = context
     score(factory)
     first = client.post("/reviews/assignments/high/labels", json=label_body()).json()
-    as_lead(app)
-    decision = {"expected_version": 1, "decision": "approved", "reason": "Evidence reviewed independently"}
-    client.post(f"/reviews/labels/{first['id']}/adjudications", json=decision)
     before_correction = now()
-    # Bob creates a correction; Carol, a different lead, verifies it.
     correction = client.post("/reviews/assignments/high/labels", json=label_body(
         request_id="corrected-label-request", supersedes=first["id"], outcome="legitimate")).json()
-    with factory() as session:
-        assert build_report(session)["confusion"]["tp"] == 1
-    as_lead(app, "carol")
-    client.post(f"/reviews/labels/{correction['id']}/adjudications", json=decision)
+    assert correction["status"] == "approved"
     with factory() as session:
         assert build_report(session)["confusion"]["fp"] == 1
         assert build_report(session, at=before_correction)["confusion"]["tp"] == 1
         assert session.scalar(select(func.count()).select_from(LabelReview)) == 2
+    assert client.post("/reviews/assignments/high/labels", json=label_body(
+        request_id="stale-correction-request", supersedes=first["id"])).status_code == 409
+
+
+def test_legacy_pending_confirmation_needs_no_second_reviewer(context):
+    client, factory, _ = context
+    score(factory)
+    label = client.post("/reviews/assignments/high/labels", json=label_body()).json()
+    with factory.begin() as session:
+        row = session.get(LabelReview, label["id"])
+        row.data = {**row.data, "status": "pending", "adjudications": []}
+    assert client.get("/reviews/labels").json()["items"][0]["status"] == "approved"
+    with factory() as session:
+        assert build_report(session)["confusion"]["tp"] == 1
 
 
 def test_inconclusive_and_unscored_are_not_negative_labels(context):
@@ -197,15 +198,11 @@ def test_inconclusive_and_unscored_are_not_negative_labels(context):
     score(factory)
     score(factory, "low", "low")
     as_lead(app)
-    rows = []
     for identity in ("high", "low"):
-        rows.append(client.post(f"/reviews/assignments/{identity}/labels", json=label_body(
-            request_id=f"uncertain-label-{identity}", outcome="inconclusive")).json())
-    as_lead(app, "carol")
-    for row in rows:
-        assert client.post(f"/reviews/labels/{row['id']}/adjudications", json={
-            "expected_version": 1, "decision": "approved", "reason": "Still insufficient information",
-        }).status_code == 200
+        response = client.post(f"/reviews/assignments/{identity}/labels", json=label_body(
+            request_id=f"uncertain-label-{identity}", outcome="inconclusive"))
+        assert response.status_code == 200
+        assert response.json()["status"] == "approved"
     with factory() as session:
         report = build_report(session)
     assert report["verified_scored"] == 0
@@ -213,18 +210,17 @@ def test_inconclusive_and_unscored_are_not_negative_labels(context):
     assert report["label_coverage"]["numerator"] == 0
 
 
-def test_close_creates_pending_label_atomically_and_legacy_evidence_cannot_be_approved(context):
-    client, factory, app = context
+def test_close_without_evidence_reference_confirms_label_immediately(context):
+    client, factory, _ = context
     score(factory)
     response = client.post("/cases/high/actions", json={"action": "close", "expected_version": 2,
         "reason": "Closed after investigating", "outcome": "confirmed_fraud"})
     assert response.status_code == 200
     row = client.get("/reviews/labels").json()["items"][0]
-    assert row["status"] == "pending"
-    as_lead(app)
-    assert client.post(f"/reviews/labels/{row['id']}/adjudications", json={
-        "expected_version": 1, "decision": "approved", "reason": "Evidence reviewed independently",
-    }).status_code == 422
+    assert row["status"] == "approved"
+    assert row["evidence_reference"] is None
+    with factory() as session:
+        assert build_report(session)["confusion"]["tp"] == 1
 
 
 def test_close_accepts_maximum_length_transaction_id(context):

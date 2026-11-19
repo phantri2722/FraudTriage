@@ -2,6 +2,11 @@
 
 Trạng thái: đề xuất triển khai, chưa thay đổi runtime. Ngày lập: 16/11/2026.
 
+Cập nhật phạm vi 19/11/2026: bỏ đề xuất duyệt hai người. Một analyst/lead xác nhận
+kết luận là đủ; kết luận và bản điều chỉnh có hiệu lực ngay, giữ audit. Không yêu cầu
+mã tham chiếu bằng chứng. Các đoạn về hàng chờ duyệt, cấm tự duyệt, duyệt độc lập
+và API adjudications bên dưới là đề xuất cũ đã bị hủy; xem `monitoring.md` cho luồng hiện hành.
+
 Đã triển khai bản đơn giản trong mã nguồn: xem [hướng dẫn sử dụng và phạm vi thực tế](monitoring.md).
 Theo yêu cầu giữ code đơn giản, dùng dashboard/DB/Prometheus hiện có, không thêm
 Grafana/Alertmanager/exporter. Các mục nâng cao bên dưới vẫn là định hướng,
