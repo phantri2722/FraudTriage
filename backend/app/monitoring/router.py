@@ -8,12 +8,10 @@ from app.auth.dependencies import Principal, principal, require
 from app.core.db import Outbox, now
 from app.monitoring.models import Assignment, EvaluationRun, Feedback, LabelReview
 from app.monitoring.service import (
-    Adjudication,
     FeedbackInput,
     Input,
     LabelInput,
     access,
-    adjudicate,
     current_feedback,
     lock,
     propose_label,
@@ -117,13 +115,6 @@ def labels(request: Request, user: Principal = Depends(principal),
             LabelReview.created_at.desc(), LabelReview.id.desc()).offset((page-1)*page_size)
             .limit(page_size))
         return {"items": [record(r) for r in rows], "total": total}
-
-
-@router.post("/reviews/labels/{label_id}/adjudications")
-def review(label_id: str, body: Adjudication, request: Request,
-           user: Principal = Depends(principal)) -> dict:
-    with request.app.state.factory.begin() as session:
-        return adjudicate(session, label_id, body, user)
 
 
 @router.post("/monitoring/refresh")

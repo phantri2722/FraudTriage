@@ -30,7 +30,7 @@ from app.monitoring.models import (
 Outcome = Literal["confirmed_fraud", "legitimate", "inconclusive"]
 REASONS = {"wrong_topic", "not_applicable", "outdated", "duplicate", "missing_guidance",
            "wrong_facts", "unsupported_claim", "missing_steps", "unclear"}
-REPORT_VERSION = "production-feedback-v1"
+REPORT_VERSION = "production-feedback-v2-single-confirmation"
 
 
 def digest(value: Any) -> str:
@@ -45,7 +45,12 @@ def lock(session: Session, key: str) -> None:
 
 
 def record(row) -> dict:
-    return {**row.data, "id": row.id, "version": row.version,
+    data = dict(row.data)
+    if isinstance(row, LabelReview) and data["status"] == "pending" and not data.get("adjudications"):
+        data["status"] = "approved"
+    if isinstance(row, Assignment) and data["status"] == "submitted":
+        data["status"] = "completed"
+    return {**data, "id": row.id, "version": row.version,
             "created_at": row.created_at.isoformat()}
 
 
@@ -118,15 +123,9 @@ class LabelInput(Input):
     request_id: str = Field(min_length=8, max_length=128)
     outcome: Outcome
     evidence_source: Literal["customer_verification", "investigation", "chargeback", "other"]
-    evidence_reference: str = Field(min_length=5, max_length=1000)
+    evidence_reference: str | None = Field(default=None, min_length=5, max_length=1000)
     reason: str = Field(min_length=5, max_length=4000)
     supersedes: str | None = Field(default=None, max_length=128)
-
-
-class Adjudication(Input):
-    expected_version: int = Field(ge=1)
-    decision: Literal["approved", "rejected", "disputed"]
-    reason: str = Field(min_length=5, max_length=4000)
 
 
 def access(session: Session, transaction_id: str, user: Principal, *, write=False) -> None:
@@ -217,52 +216,16 @@ def propose_label(session: Session, transaction_id: str, body: LabelInput,
         previous.version += 1
     row = LabelReview(id=identity, transaction_id=transaction_id, data={
         **body.model_dump(), "supersedes": previous.id if previous else None,
-        "actor": user.name, "transaction_id": transaction_id, "status": "pending",
+        "actor": user.name, "transaction_id": transaction_id, "status": "approved",
         "request_hash": fingerprint, "adjudications": [], "automatic": automatic,
     })
     session.add(row)
     assignment = session.get(Assignment, transaction_id)
     if assignment:
-        assignment.data = {**assignment.data, "status": "submitted"}
+        assignment.data = {**assignment.data, "status": "completed"}
         assignment.version += 1
-    session.add(Audit(case_id=transaction_id, actor=user.name, action="label_proposed",
+    session.add(Audit(case_id=transaction_id, actor=user.name, action="label_confirmed",
                       reason=body.reason, version=1, detail={"label_id": identity}))
-    session.flush()
-    return record(row)
-
-
-def adjudicate(session: Session, label_id: str, body: Adjudication, user: Principal) -> dict:
-    require(user, "lead")
-    row = session.get(LabelReview, label_id)
-    if not row:
-        raise HTTPException(404, "Label not found")
-    lock(session, row.transaction_id)
-    session.refresh(row, with_for_update=True)
-    if row.data["actor"] == user.name:
-        raise HTTPException(403, "A different reviewer must verify this label")
-    if body.decision == "approved" and row.data["evidence_reference"].startswith("Legacy close:"):
-        raise HTTPException(422, "Add an evidence reference in a new label proposal first")
-    if row.version != body.expected_version or row.data["status"] not in {"pending", "disputed"}:
-        raise HTTPException(409, "Label already reviewed or changed")
-    # An older proposal cannot override a more recent decision by arriving late.
-    newer = session.scalar(select(LabelReview).where(
-        LabelReview.transaction_id == row.transaction_id,
-        LabelReview.created_at > row.created_at).limit(1))
-    if newer:
-        raise HTTPException(409, "Review the latest label proposal instead")
-    decision = {"actor": user.name, "decision": body.decision, "reason": body.reason,
-                "at": now().isoformat()}
-    row.data = {**row.data, "status": body.decision,
-                "adjudications": [*row.data["adjudications"], decision]}
-    row.version += 1
-    assignment = session.get(Assignment, row.transaction_id)
-    if assignment:
-        assignment.data = {**assignment.data, "status": (
-            "completed" if body.decision == "approved" else "pending")}
-        assignment.version += 1
-    session.add(Audit(case_id=row.transaction_id, actor=user.name, action="label_reviewed",
-                      reason=body.reason, version=row.version, detail={
-                          "label_id": row.id, "decision": body.decision}))
     session.flush()
     return record(row)
 
@@ -333,7 +296,9 @@ def build_report(session: Session, days: int = 7, model_version: str | None = No
     for label in labels:
         decisions = [d for d in label.data.get("adjudications", [])
                      if datetime.fromisoformat(d["at"]) <= at]
-        if decisions and decisions[-1]["decision"] == "approved":
+        if ((decisions and decisions[-1]["decision"] == "approved")
+                or (not label.data.get("adjudications")
+                    and label.data["status"] in {"pending", "approved", "superseded"})):
             approved[label.transaction_id] = label
     confusion = Counter({"tp": 0, "fp": 0, "tn": 0, "fn": 0})
     scoring_latencies, risks, models, routings = [], Counter(), Counter(), Counter()
@@ -394,7 +359,7 @@ def build_report(session: Session, days: int = 7, model_version: str | None = No
                     for key, value in sorted(cohort_members.items())],
         "risks": dict(risks), "unscored": unscored, "verified_scored": verified,
         "label_coverage": proportion(verified, len(predictions)-unscored),
-        "labels_pending": sum(label.data["status"] in {"pending", "disputed"} for label in labels),
+        "labels_pending": 0,
         "confusion": dict(confusion),
         "review_precision": proportion(confusion["tp"], confusion["tp"]+confusion["fp"]),
         "false_alert_share": proportion(confusion["fp"], confusion["tp"]+confusion["fp"]),

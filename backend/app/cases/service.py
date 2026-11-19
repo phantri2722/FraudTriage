@@ -134,7 +134,7 @@ def act(
             propose_label(session, case_id, LabelInput(
                 request_id=f"close-{digest([case_id, action.expected_version])}", outcome=action.outcome,
                 evidence_source=action.evidence_source,
-                evidence_reference=action.evidence_reference or "Legacy close: evidence not supplied",
+                evidence_reference=action.evidence_reference,
                 reason=action.reason,
             ), user, automatic=True)
         data["updated_at"] = now().isoformat()

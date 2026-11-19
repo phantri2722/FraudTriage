@@ -4,12 +4,12 @@ const esc = (value) => String(value ?? "—").replace(/[&<>"']/g,
   (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const date = (value) => value ? new Date(value).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "—";
 const outcomes = { confirmed_fraud: "Có gian lận", legitimate: "Giao dịch hợp lệ", inconclusive: "Chưa đủ căn cứ" };
-const statuses = { pending: "Chờ xử lý", approved: "Đã xác minh", rejected: "Không chấp nhận",
-  disputed: "Cần làm rõ", submitted: "Chờ xác minh", completed: "Hoàn tất", superseded: "Đã có kết luận mới" };
+const statuses = { pending: "Chờ xử lý", approved: "Đã xác nhận", rejected: "Không chấp nhận",
+  disputed: "Cần làm rõ", submitted: "Đã xác nhận", completed: "Hoàn tất", superseded: "Đã có kết luận mới" };
 const sources = { investigation: "Kết quả điều tra", customer_verification: "Xác minh khách hàng",
   chargeback: "Đối soát / chargeback", other: "Nguồn khác" };
 const view = { days: 7, tab: "fraud", page: 1, selected: null, latestLabel: null,
-  data: null, error: "", message: "", loading: false, labelFilter: "pending", request: 0 };
+  data: null, error: "", message: "", loading: false, request: 0 };
 
 function rate(metric) {
   if (!metric?.denominator) return "Chưa có đánh giá";
@@ -39,7 +39,7 @@ export async function monitoring({ root, api, chrome, bindChrome, user, openCase
         <small>${d ? `Số liệu cập nhật: ${date(d.generated_at)} · Theo thời điểm nhận kết quả scoring` : "Chưa có báo cáo tổng hợp."}</small>
         ${user.role === "lead" ? '<button id="quality-refresh" class="quiet">Tổng hợp ngay</button>' : ""}</div>
       <div class="quality-tabs" role="tablist" aria-label="Nội dung monitoring">
-        ${[["fraud","Fraud"],["rag","Retrieval & Brief"],["operations","Vận hành"],["labels","Duyệt kết luận"],["assignments","Kiểm định Low"],["feedback","Phản hồi"]]
+        ${[["fraud","Fraud"],["rag","Retrieval & Brief"],["operations","Vận hành"],["labels","Kết luận"],["assignments","Kiểm định Low"],["feedback","Phản hồi"]]
           .map(([key,label]) => `<button role="tab" aria-selected="${view.tab === key}" data-quality-tab="${key}" class="${view.tab === key ? "nav-active" : "quiet"}">${label}</button>`).join("")}</div>
       ${view.error ? `<p class="error" role="alert">${esc(view.error)}</p>` : ""}
       ${view.message ? `<p class="success" role="status">${esc(view.message)}</p>` : ""}
@@ -61,9 +61,6 @@ export async function monitoring({ root, api, chrome, bindChrome, user, openCase
     });
     document.querySelector("#quality-prev")?.addEventListener("click", () => { view.page--; load(); });
     document.querySelector("#quality-next")?.addEventListener("click", () => { view.page++; load(); });
-    document.querySelector("#quality-label-filter")?.addEventListener("change", (e) => {
-      view.labelFilter = e.target.value; view.page = 1; load();
-    });
     document.querySelector("#quality-refresh")?.addEventListener("click", async (event) => {
       event.target.disabled = true;
       try { await api("/monitoring/refresh", { method: "POST" }); view.message = "Đã tổng hợp số liệu mới."; }
@@ -98,21 +95,10 @@ export async function monitoring({ root, api, chrome, bindChrome, user, openCase
           method: "POST", body: JSON.stringify({ ...fields, request_id: event.target.dataset.requestId,
             supersedes: view.latestLabel?.id || null }),
         });
-        view.selected = null; view.message = "Đã gửi kết luận, đang chờ người khác xác minh."; await load();
+        view.selected = null; view.message = "Đã lưu kết luận. Kết quả có hiệu lực ngay."; await load();
       } catch (error) { view.error = error.message; paint(); }
     });
-    document.querySelectorAll(".adjudication-form").forEach((form) => form.onsubmit = async (event) => {
-      event.preventDefault();
-      form.querySelector("button").disabled = true;
-      const row = view.data.list.items.find((item) => item.id === form.dataset.id);
-      const fields = Object.fromEntries(new FormData(form));
-      try {
-        await api(`/reviews/labels/${encodeURIComponent(row.id)}/adjudications`, {
-          method: "POST", body: JSON.stringify({ ...fields, expected_version: row.version }),
-        }); view.message = "Đã lưu kết quả xác minh. Báo cáo sẽ cập nhật trong lần tổng hợp tiếp theo.";
-      } catch (error) { view.error = error.message; }
-      await load(false);
-    });
+
   }
   async function load(clearError = true) {
     const request = ++view.request;
@@ -121,7 +107,7 @@ export async function monitoring({ root, api, chrome, bindChrome, user, openCase
     paint();
     const tab = view.tab, days = view.days, page = view.page;
     try {
-      const listPath = tab === "labels" ? `/reviews/labels?page=${page}${view.labelFilter ? `&status=${view.labelFilter}` : ""}`
+      const listPath = tab === "labels" ? `/reviews/labels?page=${page}`
         : ["assignments", "feedback"].includes(tab) ? `/reviews/${tab}?page=${page}` : null;
       const [quality, list] = await Promise.all([
         api(`/monitoring/quality?days=${days}`), listPath ? api(listPath) : Promise.resolve(null),
@@ -141,7 +127,7 @@ export async function monitoring({ root, api, chrome, bindChrome, user, openCase
       ${card("Cảnh báo đúng trong số đã xác minh", rate(d.review_precision))}
       ${card("Cảnh báo sai trong số đã xác minh", rate(d.false_alert_share))}
       ${card("Fraud trong mẫu Low đã xác minh", rate(d.low_fraud_sample), "Chỉ áp dụng cho mẫu đã kiểm định")}
-      ${card("Kết luận chờ làm rõ / xác minh", d.labels_pending)}</div>
+      </div>
       <p class="quality-note">${esc(d.recall_note)} Kết quả còn tạm thời khi nhãn chưa đầy đủ. Thống kê nhóm được review có thể thiên lệch.</p>
       <section class="panel quality-table"><h2>Theo phiên bản model và ngưỡng cảnh báo</h2>
       <div class="table-scroll"><table><thead><tr><th>Model / ngưỡng</th><th>Giao dịch</th><th>Đã xác minh</th><th>Cảnh báo đúng / sai</th><th>Fraud trong Low</th></tr></thead><tbody>
@@ -171,17 +157,13 @@ export async function monitoring({ root, api, chrome, bindChrome, user, openCase
         <p>${d.usage.input_tokens.toLocaleString("vi-VN")} token đầu vào · ${d.usage.output_and_thought_tokens.toLocaleString("vi-VN")} token đầu ra và suy luận · ${d.usage.captured_calls} lượt gọi có thông tin sử dụng.</p>
         <p>Chi phí ước tính: <strong>${d.usage.estimated_usd == null ? "Chưa cấu hình bảng giá" : `$${d.usage.estimated_usd.toFixed(4)} USD`}</strong> · ${d.usage.priced_calls}/${d.usage.captured_calls} lượt có giá.</p>
         <small>Chỉ tính lượt sinh brief và xếp hạng nguồn có ghi nhận token. Chưa gồm embedding, judge, lỗi thiếu usage hoặc các lần retry không lưu được; đây chưa phải tổng hóa đơn.</small></section>` : ""}`;
-    if (view.tab === "labels") return `<section class="panel quality-table"><h2>Xác minh kết luận fraud</h2>
-      <label>Trạng thái<select id="quality-label-filter">${[["pending","Chờ xử lý"],["disputed","Cần làm rõ"],["approved","Đã xác minh"],["rejected","Không chấp nhận"],["","Tất cả"]].map(([value,label]) => `<option value="${value}" ${view.labelFilter === value ? "selected" : ""}>${label}</option>`).join("")}</select></label>
-      <p>Lead kiểm tra bằng chứng trước khi duyệt. Người đưa ra kết luận không tự xác minh kết luận của mình.</p>
+    if (view.tab === "labels") return `<section class="panel quality-table"><h2>Kết luận của chuyên viên</h2>
+      <p>Kết luận có hiệu lực ngay khi chuyên viên lưu. Có thể mở hồ sơ để điều chỉnh và xem lịch sử.</p>
       ${list.map((r) => `<article class="quality-review"><h3>${esc(r.transaction_id)} · ${esc(outcomes[r.outcome])}</h3>
         <p>${esc(r.actor)} · ${date(r.created_at)} · ${esc(statuses[r.status])}</p>
-        <p>${esc(sources[r.evidence_source])}: ${esc(r.evidence_reference)}</p><p>${esc(r.reason)}</p>
+        <p>${esc(sources[r.evidence_source])}</p><p>${esc(r.reason)}</p>
         <button data-open-case="${esc(r.transaction_id)}" class="quiet">Xem hồ sơ / dữ kiện</button>
-        ${user.role === "lead" && r.actor !== user.name && ["pending","disputed"].includes(r.status)
-          ? `<form class="adjudication-form quality-form" data-id="${esc(r.id)}"><label>Kết quả xác minh<select name="decision">
-            <option value="approved">Chấp nhận kết luận</option><option value="disputed">Cần làm rõ thêm</option><option value="rejected">Không chấp nhận</option></select></label>
-            <label>Lý do xác minh<textarea name="reason" minlength="5" maxlength="4000" required></textarea></label><button>Lưu xác minh</button></form>` : ""}
+
       </article>`).join("") || '<p>Chưa có kết luận ở trạng thái này.</p>'}</section>`;
     if (view.tab === "assignments") return `<section class="panel quality-table"><h2>Kiểm định giao dịch Low</h2>
       <p>Mẫu ngẫu nhiên giúp tìm fraud bị bỏ sót. Kết luận ở đây không đổi risk gốc.</p>
@@ -209,7 +191,6 @@ function renderAssignment(user) {
     ${canEdit ? `<form id="assignment-label" class="quality-form" data-request-id="${crypto.randomUUID()}">
       <label>Kết luận<select name="outcome" required><option value="">Chọn kết luận</option>${Object.entries(outcomes).map(([key,label]) => `<option value="${key}">${label}</option>`).join("")}</select></label>
       <label>Nguồn bằng chứng<select name="evidence_source">${Object.entries(sources).map(([key,label]) => `<option value="${key}">${label}</option>`).join("")}</select></label>
-      <label>Tham chiếu bằng chứng<input name="evidence_reference" minlength="5" maxlength="1000" required placeholder="Mã hồ sơ xác minh / đối soát"></label>
-      <label>Lý do<textarea name="reason" minlength="5" maxlength="4000" required></textarea></label><button>Gửi kết luận để xác minh</button>
+      <label>Lý do<textarea name="reason" minlength="5" maxlength="4000" required></textarea></label><button>Xác nhận kết luận</button>
     </form>` : ""}</section>`;
 }

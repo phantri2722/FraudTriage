@@ -52,4 +52,4 @@ def test_backfill_does_not_replace_existing_proposals(context, monkeypatch):
     backfill_monitoring.main()
     with factory() as session:
         assert session.scalar(select(func.count()).select_from(LabelReview)) == 1
-        assert session.scalar(select(LabelReview)).data["status"] == "pending"
+        assert session.scalar(select(LabelReview)).data["status"] == "approved"
