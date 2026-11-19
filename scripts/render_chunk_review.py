@@ -26,6 +26,11 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 
+def dataset_digest(dataset_bytes):
+    """Keep the byte binding stable across Git's LF/CRLF checkout conversion."""
+    return hashlib.sha256(dataset_bytes.replace(b"\r\n", b"\n")).hexdigest()
+
+
 def catalog_snapshot(root):
     items = chunks(root)
     # This metadata identifies the existing reference embedding index. Relevance
@@ -68,7 +73,7 @@ def bind(review, dataset, dataset_bytes, catalog_identity, catalog):
     if "source_binding" in review:
         raise ValueError("Already bound: do not silently rebind annotations to changed evidence/playbook")
     review["source_binding"] = {"dataset_version": dataset["version"],
-        "dataset_sha256": hashlib.sha256(dataset_bytes).hexdigest(), **catalog_identity}
+        "dataset_sha256": dataset_digest(dataset_bytes), **catalog_identity}
     review["chunk_catalog"] = catalog
     sources = {case["case_id"]: case for case in dataset["cases"]}
     if set(sources) != {case["case_id"] for case in review["cases"]}:
@@ -94,7 +99,7 @@ def materialize(review):
 
 def validate(review, dataset, dataset_bytes, catalog_identity, catalog):
     binding = review["source_binding"]
-    if binding["dataset_sha256"] != hashlib.sha256(dataset_bytes).hexdigest():
+    if binding["dataset_sha256"] != dataset_digest(dataset_bytes):
         raise ValueError("Dataset changed; annotations require review")
     if binding["catalog_sha256"] != catalog_identity["catalog_sha256"] or review["chunk_catalog"] != catalog:
         raise ValueError("Playbook/chunks changed; annotations require review")
