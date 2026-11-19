@@ -1,8 +1,13 @@
 :root {
-  --paper: #f5f6f1;
-  --ink: #233029;
-  --muted: #788078;
-  --green: #254b3b;
-  --accent: #bd8b3e;
-  --line: #e0e5dc;
+  --paper: #f3f6f5;
+  --surface: #ffffff;
+  --ink: #172e29;
+  --muted: #586d65;
+  --green: #17634c;
+  --accent: #c3974c;
+  --line: #dce5e0;
+  --tint: #edf5f0;
+  --nav: #102f29;
+  --focus: #218667;
+  --shadow: 0 4px 24px #173a2c06;
 }

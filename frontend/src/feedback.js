@@ -7,6 +7,11 @@ export const reasonNames = {
   unsupported_claim: "Nhận định thiếu căn cứ", missing_steps: "Thiếu bước điều tra", unclear: "Khó hiểu",
 };
 
+export function citedSources(brief) {
+  const ids = new Set((brief.checklist || []).flatMap((step) => step.chunk_ids.map(String)));
+  return (brief.citations || []).filter((source) => ids.has(String(source.chunk_id)));
+}
+
 export function feedbackForms(c, user) {
   if (c.brief_status !== "completed" || !c.brief?.job_id) return "";
   if (user.role !== "lead" && c.assignee !== user.name)
@@ -28,7 +33,7 @@ export function feedbackForms(c, user) {
     </form>
     <form id="retrieval-feedback" class="quality-form" data-previous="${esc(r?.id)}">
       <h4>Nguồn có phù hợp với hồ sơ này không?</h4>
-      ${c.brief.citations.map((d, i) => {
+      ${citedSources(c.brief).map((d, i) => {
         const old = r?.judgments.find((j) => j.chunk_id === String(d.chunk_id));
         return `<label><a href="#source-${i}">[${i+1}] ${esc(d.heading || d.document_id)}</a>
           <select name="chunk-${i}"><option value="">Chưa đánh giá</option>
@@ -62,7 +67,7 @@ export function bindFeedback(c, api, reload) {
       if (target === "brief") body.helpful = fields.get("helpful") === "true";
       else {
         body.missing_guidance = fields.get("missing_guidance");
-        body.judgments = c.brief.citations.flatMap((d, i) => fields.get(`chunk-${i}`) === "" ? []
+        body.judgments = citedSources(c.brief).flatMap((d, i) => fields.get(`chunk-${i}`) === "" ? []
           : [{ chunk_id: String(d.chunk_id), grade: Number(fields.get(`chunk-${i}`)) }]);
       }
       const serialized = JSON.stringify(body);

@@ -1,5 +1,6 @@
 import "./style.css";
-import { bindFeedback, feedbackForms } from "./feedback.js";
+import "./workspace.css";
+import { bindFeedback, citedSources, feedbackForms } from "./feedback.js";
 import { monitoring, resetMonitoring } from "./monitoring.js";
 
 const root = document.querySelector("#app");
@@ -13,10 +14,12 @@ const state = {
   priority: "",
   status: "",
   assignee: "",
+  sort: "priority",
   message: "",
   error: "",
   busy: false,
   refreshing: false,
+  refreshPending: false,
   transaction: null,
   screen: "queue",
   simulation: { running: false, results: [], error: "", config: null },
@@ -88,11 +91,12 @@ async function api(path, options = {}) {
 }
 
 function login() {
-  root.innerHTML = `<main class="login"><div class="login-hero"><div class="brandmark">FT<span>↗</span></div>
+  root.innerHTML = `<main class="login"><div class="login-hero"><div class="brandmark">FT<span>↗</span><strong>FraudTriage</strong></div>
     <div class="eyebrow">FRAUDTRIAGE / INVESTIGATION WORKSPACE</div>
     <h1>Dữ kiện rõ ràng.<br>Điều tra có căn cứ.</h1>
-    <p class="intro">Theo dõi giao dịch cần xem xét, đọc checklist có nguồn và ghi nhận quyết định của chuyên viên.</p></div>
-    <form id="login-form" class="login-card"><label for="username">Tên đăng nhập</label>
+    <p class="intro">Theo dõi giao dịch cần xem xét, đọc checklist có nguồn và ghi nhận quyết định của chuyên viên.</p>
+    <div class="login-principles"><span>01 <b>Ưu tiên hồ sơ</b></span><span>02 <b>Đối chiếu dữ kiện</b></span><span>03 <b>Quyết định có căn cứ</b></span></div></div>
+    <form id="login-form" class="login-card"><div class="eyebrow">KHÔNG GIAN LÀM VIỆC</div><h2>Chào mừng trở lại</h2><p class="login-card-intro">Đăng nhập để tiếp tục phiên điều tra của bạn.</p><label for="username">Tên đăng nhập</label>
       <input id="username" name="username" type="text" autocomplete="username" placeholder="analyst hoặc lead" required maxlength="64">
       <label for="password">Mật khẩu</label>
       <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu của bạn" required maxlength="256">
@@ -127,7 +131,7 @@ function login() {
 
 function chrome() {
   return `<header><a class="wordmark" href="/">FT<span>↗</span> <strong>FraudTriage</strong></a>
-    <nav><button type="button" class="nav-item ${state.screen === "queue" ? "nav-active" : ""}" data-screen="queue" ${state.screen === "queue" ? 'aria-current="page"' : ""}>Hàng đợi điều tra</button>
+    <nav aria-label="Điều hướng chính"><button type="button" class="nav-item ${state.screen === "queue" ? "nav-active" : ""}" data-screen="queue" ${state.screen === "queue" ? 'aria-current="page"' : ""}>Hàng đợi điều tra</button>
       <button type="button" class="nav-item ${state.screen === "simulator" ? "nav-active" : ""}" data-screen="simulator" ${state.screen === "simulator" ? 'aria-current="page"' : ""}>Môi trường mô phỏng</button>
       <button type="button" class="nav-item ${state.screen === "monitoring" ? "nav-active" : ""}" data-screen="monitoring" ${state.screen === "monitoring" ? 'aria-current="page"' : ""}>Monitoring & Đánh giá</button></nav>
     <div class="user"><span class="avatar">${state.user.role === "lead" ? "RL" : "AN"}</span>
@@ -163,7 +167,7 @@ function shell() {
       <p>Ưu tiên đúng hồ sơ. Đối chiếu dữ kiện. Ghi nhận từng quyết định.</p></div>
       <button id="refresh" class="secondary">↻ Tải lại</button></div>
     <section class="summary-strip"><div><span>Hồ sơ theo bộ lọc</span><strong>${state.total}</strong></div>
-      <div><span>Thứ tự xem xét</span><strong class="summary-text">High → Ngoại lệ → Medium</strong></div>
+      <div><span>Thứ tự xem xét</span><strong class="summary-text">${state.sort === "newest" ? "Tiếp nhận mới nhất trước" : state.sort === "oldest" ? "Tiếp nhận cũ nhất trước" : "High → Ngoại lệ → Medium"}</strong></div>
       <div><span>Copilot</span><strong class="summary-text"><i class="live-dot"></i> Hoạt động độc lập với scoring</strong></div></section>
     <div id="notice" aria-live="polite">${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ""}
       ${state.message ? `<p class="success">${esc(state.message)}</p>` : ""}</div>
@@ -177,7 +181,8 @@ function shell() {
             `<option value="${x}" ${state.status === x ? "selected" : ""}>${label}</option>`,
         )
         .join("")}</select></label>
-      <label>Phụ trách<select name="assignee"><option value="">Tất cả</option><option value="${esc(state.user.name)}" ${state.assignee ? "selected" : ""}>Của tôi</option></select></label></form>
+      <label>Phụ trách<select name="assignee"><option value="">Tất cả</option><option value="${esc(state.user.name)}" ${state.assignee ? "selected" : ""}>Của tôi</option></select></label>
+      <label>Sắp xếp<select name="sort">${[["priority", "Theo mức ưu tiên"], ["newest", "Tiếp nhận mới nhất"], ["oldest", "Tiếp nhận cũ nhất"]].map(([value, label]) => `<option value="${value}" ${state.sort === value ? "selected" : ""}>${label}</option>`).join("")}</select></label></form>
       <div class="table-scroll"><table><thead><tr><th>Giao dịch / danh mục</th><th>Ưu tiên</th><th>Score</th><th>Trạng thái</th><th></th></tr></thead>
       <tbody>${
         state.items
@@ -319,7 +324,7 @@ function details() {
   const c = state.selected;
   if (!c)
     return '<div class="empty detail-empty"><span>↗</span><div class="eyebrow">CASE WORKSPACE</div><h2>Chọn một hồ sơ</h2><p>Dữ liệu giao dịch, brief có nguồn và lịch sử điều tra sẽ xuất hiện tại đây.</p></div>';
-  const b = c.brief,
+  const b = c.brief ? { ...c.brief, citations: citedSources(c.brief) } : c.brief,
     tx = c.result.transaction || {};
   const canEdit =
     c.status !== "closed" &&
@@ -362,13 +367,13 @@ function details() {
             (step) =>
               `<li>${esc(step.action)}<div class="citation-links">${step.chunk_ids
                 .map((id) => {
-                  const index = b.citations.findIndex((x) => x.chunk_id === id);
+                  const index = b.citations.findIndex((x) => String(x.chunk_id) === String(id));
                   return `<a href="#source-${index}">[${index + 1}]</a>`;
                 })
                 .join(" ")}</div></li>`,
           )
           .join("")}</ol>
-        <div class="limitations"><h4>Giới hạn thông tin</h4><ul>${b.limitations.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
+        ${b.limitations.length ? `<div class="limitations"><h4>Giới hạn thông tin</h4><ul>${b.limitations.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
         <details class="sources"><summary>Nguồn tham chiếu · ${b.citations.length} đoạn</summary>${b.citations
           .map(
             (d, i) =>
@@ -544,14 +549,17 @@ function bind() {
 }
 
 async function refresh(clearError = true) {
-  if (state.refreshing) return;
+  if (state.refreshing) {
+    if (clearError) state.refreshPending = true;
+    return;
+  }
   state.refreshing = true;
   if (clearError) {
     state.error = "";
     state.message = "";
   }
   try {
-    const query = new URLSearchParams({ page: state.page, page_size: 15 });
+    const query = new URLSearchParams({ page: state.page, page_size: 15, sort: state.sort });
     for (const key of ["priority", "status", "assignee"])
       if (state[key]) query.set(key, state[key]);
     const result = await api(`/cases?${query}`);
@@ -565,6 +573,10 @@ async function refresh(clearError = true) {
     state.error = error.message;
   } finally {
     state.refreshing = false;
+  }
+  if (state.refreshPending && state.user) {
+    state.refreshPending = false;
+    return refresh();
   }
   if (state.user) shell();
   else login();

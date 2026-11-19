@@ -30,7 +30,7 @@ def generation_sample(row):
             raise ValueError("Unsupported captured generation plan")
         plan = generation_plan(plan)
     joint = brief.get("generation_mode") == "joint-selection-brief-v3"
-    documents = brief.get("generation_documents") if joint else brief["citations"]
+    documents = brief.get("generation_documents", brief["citations"])
     if (payload.get("EVIDENCE") != row["evidence"]
             or payload.get("EVIDENCE") != brief.get("evidence_snapshot")
             or payload.get("DOCUMENTS") != documents

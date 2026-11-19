@@ -53,8 +53,10 @@ test("case feedback submits exact job/chunk and retains revision identity", asyn
   const c = { id:"case-1", version:2,status:"investigating",priority:"high",assignee:"alice",
     result:{score:.9,transaction:{amt:100,category:"shopping_net"}}, audit:[],
     brief_status:"completed",feedback:[],brief:{job_id:"job-1",index_id:"index-1",model:"test-model",
-      summary:"Kiểm tra giao dịch",observations:[],checklist:[],limitations:[],
-      citations:[{chunk_id:42,document_id:"playbook",heading:"Xác minh khách hàng",content:"Nội dung nguồn"}]} };
+      summary:"Kiểm tra giao dịch",observations:[],
+      checklist:[{action:"Đề nghị xác minh khách hàng",chunk_ids:[42]}],limitations:[],
+      citations:[{chunk_id:"unused",document_id:"playbook",heading:"Nguồn không dùng",content:"Không dùng"},
+        {chunk_id:42,document_id:"playbook",heading:"Xác minh khách hàng",content:"Nội dung nguồn"}]} };
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/api/auth/me") return route.fulfill({json:{name:"alice",role:"analyst",csrf_token:"test"}});
@@ -70,6 +72,12 @@ test("case feedback submits exact job/chunk and retains revision identity", asyn
   await page.goto("/");
   await page.getByRole("button",{name:"Mở hồ sơ case-1"}).click();
   const form = page.locator("#retrieval-feedback");
+  await expect(form.locator('select[name^="chunk-"]')).toHaveCount(1);
+  await expect(page.getByText("Nguồn không dùng",{exact:true})).toHaveCount(0);
+  await expect(page.locator(".limitations")).toHaveCount(0);
+  await page.locator(".sources summary").click();
+  await expect(page.locator("#source-0")).toContainText("Xác minh khách hàng");
+  await expect(page.locator(".citation-links a")).toHaveAttribute("href", "#source-0");
   await form.locator('[name="chunk-0"]').selectOption("2");
   await form.getByRole("button",{name:"Gửi đánh giá nguồn"}).click();
   await expect(page.getByText("Đã lưu đánh giá.",{exact:false})).toBeVisible();

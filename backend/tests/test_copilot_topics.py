@@ -178,4 +178,5 @@ def test_feature_version_reaches_topic_selection_through_service_events(tmp_path
         snapshot = requested["payload"]["evidence"]
         assert snapshot["feature_version"] == SUPPORTED_FEATURE_VERSION
         assert snapshot["features"] == item["features"]
+        assert "limitations" not in snapshot
         assert topic_plan(snapshot)["queries"][0]["topic"] == "amount"

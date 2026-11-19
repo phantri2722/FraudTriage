@@ -1,6 +1,33 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 
+test("queue time sorting resets pagination and retains filters", async ({ page }) => {
+  const queries = [];
+  await page.route("**/api/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/api/auth/me")
+      return route.fulfill({ json: { name: "analyst", role: "analyst", csrf_token: "test" } });
+    if (url.pathname === "/api/cases") {
+      queries.push(Object.fromEntries(url.searchParams));
+      if (url.searchParams.get("page") === "2")
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      return route.fulfill({ json: { items: [], total: 31 } });
+    }
+    return route.fulfill({ status: 404, json: { detail: "Not found" } });
+  });
+  await page.goto("/");
+  await page.locator('select[name="priority"]').selectOption("high");
+  await expect.poll(() => queries.at(-1)?.priority).toBe("high");
+  await page.locator("#next").click();
+  await expect.poll(() => queries.at(-1)?.page).toBe("2");
+  await page.getByLabel("Sắp xếp").selectOption("newest");
+  await expect.poll(() => queries.at(-1)).toMatchObject({ sort: "newest", priority: "high", page: "1" });
+  await expect(page.locator(".summary-strip")).toContainText("Tiếp nhận mới nhất trước");
+  await page.getByLabel("Sắp xếp").selectOption("oldest");
+  await expect.poll(() => queries.at(-1)?.sort).toBe("oldest");
+  await expect(page.getByLabel("Sắp xếp")).toHaveValue("oldest");
+});
+
 test("login fits common desktop and phone viewports", async ({ page }) => {
   for (const viewport of [
     { width: 1366, height: 768 },

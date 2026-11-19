@@ -83,6 +83,32 @@ def test_case_api_pagination_role_enforcement_and_detail(factory):
         assert client.get("/cases").status_code == 403
 
 
+def test_case_time_sorting_applies_before_pagination_and_preserves_filters(factory):
+    from datetime import datetime, timezone
+
+    for transaction_id, priority, day in [
+        ("old-high", "high", 1), ("new-medium", "medium", 3),
+        ("middle-high", "high", 2), ("same-time-high", "high", 2),
+    ]:
+        create_case(factory, priority, transaction_id)
+        with factory.begin() as session:
+            session.get(Case, transaction_id).created_at = datetime(2026, 1, day, tzinfo=timezone.utc)
+    app = create_app(Settings(service="cases"), factory)
+    app.dependency_overrides[principal] = lambda: Principal("analyst", "analyst")
+    with TestClient(app) as client:
+        def ids(query):
+            response = client.get(f"/cases?{query}")
+            assert response.status_code == 200
+            return [item["id"] for item in response.json()["items"]]
+
+        assert ids("sort=newest&page_size=1") == ["new-medium"]
+        assert ids("sort=oldest&page_size=1") == ["old-high"]
+        assert ids("sort=newest&priority=high&page_size=1&page=2") == ["middle-high"]
+        assert ids("sort=oldest&priority=high") == ["old-high", "middle-high", "same-time-high"]
+        assert ids("") == ["old-high", "middle-high", "same-time-high", "new-medium"]
+        assert client.get("/cases?sort=unknown").status_code == 422
+
+
 def test_brief_event_updates_read_model_without_changing_analyst_decision(factory):
     event = create_case(factory)
     act(factory, "tx-case", Action(action="close", expected_version=1,

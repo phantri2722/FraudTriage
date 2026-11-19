@@ -54,7 +54,9 @@ def brief(factory, transaction_id="high", job="job-1"):
     event = Event(event_type="brief.completed", transaction_id=transaction_id,
                   correlation_id="test-correlation", payload={
                       "job_id": job, "index_id": "index-1", "summary": "Check evidence",
-                      "citations": [{"chunk_id": 42, "content": "Check customer confirmation"}],
+                      "checklist": [{"action": "Check customer", "chunk_ids": [42]}],
+                      "citations": [{"chunk_id": 42, "content": "Check customer confirmation"},
+                                    {"chunk_id": "unused", "content": "Unused retrieved source"}],
                       "retrieval_plan": {}, "brief_latency_ms": 1000})
     consume_once(factory, event, event_handler)
 
@@ -92,6 +94,7 @@ def test_feedback_is_tied_to_served_snapshot_and_idempotent(context):
 
 @pytest.mark.parametrize("updates", [
     {"brief_job_id": "other-job"}, {"judgments": [{"chunk_id": "999", "grade": 2}]},
+    {"judgments": [{"chunk_id": "unused", "grade": 2}]},
     {"judgments": [{"chunk_id": "42", "grade": True}]},
     {"judgments": [{"chunk_id": "42", "grade": 0}, {"chunk_id": "42", "grade": 2}]},
     {"actor": "lead"}, {"reasons": ["made_up_reason"]},
