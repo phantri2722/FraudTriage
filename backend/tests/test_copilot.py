@@ -108,6 +108,34 @@ def test_completed_brief_is_atomic_and_idempotent(tmp_path, monkeypatch):
     assert len(calls) == 1
 
 
+def test_provider_schema_requires_minimum_checklist_and_allows_empty_limitations():
+    expected = service.Brief.model_json_schema()
+    schema = service.schema_for(EVIDENCE, DOCS)
+    assert schema["properties"]["checklist"]["minItems"] == (
+        expected["properties"]["checklist"]["minItems"])
+    assert schema["properties"]["limitations"].get("minItems", 0) == 0
+
+
+def test_invalid_checklist_length_records_safe_failure_diagnostics(tmp_path, monkeypatch):
+    engine = create_engine(f"sqlite:///{tmp_path / 'bounds.db'}")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(engine, expire_on_commit=False)
+    invalid = valid_brief().model_dump()
+    invalid["checklist"] = invalid["checklist"][:1]
+    monkeypatch.setattr(service, "generate", lambda *args: (json.dumps(invalid), {}))
+    event = Event(event_type="brief.requested", transaction_id="tx", correlation_id="corr",
+                  payload={"evidence": EVIDENCE})
+    with factory() as session, pytest.raises(ValueError) as error:
+        service.event_handler(session, event, context_provider=lambda s, e: (
+            "index", DOCS, {"queries": []}))
+    with factory.begin() as session:
+        service.failed(session, event, error.value)
+    with factory() as session:
+        failures = session.get(BriefJob, event.event_id).data["generation_validation_failures"]
+    assert failures[0]["errors"] == [{"type": "too_short", "loc": ["checklist"]}]
+    assert invalid["checklist"][0]["action"] not in json.dumps(failures)
+
+
 def test_invalid_draft_fails_without_regeneration(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'retry-draft.db'}")
     Base.metadata.create_all(engine)
