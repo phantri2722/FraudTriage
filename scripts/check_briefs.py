@@ -42,11 +42,18 @@ def main():
     complete = [c["brief"] for c in cases if c["brief_status"] == "completed"]
     failed = sum(c["brief_status"] == "failed" for c in cases)
     pending = sum(c["brief_status"] == "pending" for c in cases)
+    if case_id and failed:
+        brief = cases[0].get("brief") or {}
+        details = {"error": brief.get("error"),
+                   "validation_failures": brief.get("generation_validation_failures", [])}
+        raise RuntimeError(f"Requested brief generation failed: {json.dumps(details)}")
     assert complete, "No completed brief to verify"
     for brief in complete:
         ids = {d["chunk_id"] for d in brief["citations"]}
         assert all(set(step["chunk_ids"]) <= ids for step in brief["checklist"])
-        assert brief["limitations"] and brief["evidence_snapshot"]
+        assert isinstance(brief["limitations"], list), "Brief limitations must be a list"
+        assert all(isinstance(item, str) for item in brief["limitations"])
+        assert brief["evidence_snapshot"]
         assert brief["prompt_version"] and brief["index_id"]
         expected_model = env.get("LLM_MODEL") or Settings(_env_file=None).llm_model
         assert brief["model"] == expected_model, "Brief model differs from runtime configuration"
