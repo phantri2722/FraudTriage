@@ -15,6 +15,7 @@ def listing(request: Request, user: Principal = Depends(principal),
             status: Literal["open", "investigating", "awaiting_info", "escalated", "closed"] | None = None,
             priority: Literal["high", "medium", "exception"] | None = None,
             assignee: str | None = None, page: int = Query(1, ge=1),
+            sort: Literal["priority", "newest", "oldest"] = "priority",
             page_size: int = Query(25, ge=1, le=100)) -> dict[str, Any]:
     require(user, "analyst", "lead")
     filters = []
@@ -23,10 +24,15 @@ def listing(request: Request, user: Principal = Depends(principal),
             filters.append(Case.data[key].as_string() == value)
     order = case((Case.data["priority"].as_string() == "high", 0),
                  (Case.data["priority"].as_string() == "exception", 1), else_=2)
+    ordering = {
+        "priority": (order, Case.created_at, Case.id),
+        "newest": (Case.created_at.desc(), Case.id.desc()),
+        "oldest": (Case.created_at.asc(), Case.id.asc()),
+    }[sort]
     with request.app.state.factory() as session:
         total = session.scalar(select(func.count()).select_from(Case).where(*filters))
-        rows = session.scalars(select(Case).where(*filters).order_by(order, Case.created_at,
-                Case.id).offset((page - 1) * page_size).limit(page_size))
+        rows = session.scalars(select(Case).where(*filters).order_by(*ordering)
+                .offset((page - 1) * page_size).limit(page_size))
         return {"items": [view(session, r) for r in rows], "total": total,
                 "page": page, "page_size": page_size}
 
