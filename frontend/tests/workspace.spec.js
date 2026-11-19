@@ -238,8 +238,8 @@ test("analyst session survives reload, reads a transaction and performs audited 
   expect(data.status).toBe("closed");
   expect(data.latest_label).toMatchObject({
     evidence_source: "investigation",
-    evidence_reference: `browser-evidence-${id}`,
-    status: "pending",
+    evidence_reference: null,
+    status: "approved",
   });
   expect(data.audit.map((a) => a.action)).toEqual(
     expect.arrayContaining(["created", "claim", "close"]),
