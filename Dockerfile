@@ -12,6 +12,7 @@ COPY backend backend
 COPY ml ml
 COPY deploy deploy
 COPY scripts scripts
+COPY evaluation evaluation
 COPY simulator simulator
 COPY knowledge knowledge
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev && useradd --uid 10001 --create-home fraud

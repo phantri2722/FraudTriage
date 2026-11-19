@@ -38,10 +38,6 @@ rollback() {
         local services=(postgres rabbitmq setup ingestion-api scoring-worker case-service dashboard caddy)
         if grep -Eq '^LLM_MODEL=gemini-' .release.env; then
             services+=(indexer copilot-worker)
-        elif grep -Eq '^OPENAI_API_KEY=.+$' .provider.env; then
-            # Legacy image rollback keeps its original OpenAI provider configuration.
-            printf '\nLLM_MODEL=gpt-4o-mini\nEMBEDDING_MODEL=text-embedding-3-small\nPLAYBOOK_VERSION=demo-v1\n' >> .release.env
-            services+=(indexer copilot-worker)
         else
             docker compose --env-file .env --env-file .provider.env --env-file .release.env \
                 -f compose.yaml -f deploy/compose.gcp.yaml stop copilot-worker || true
@@ -53,7 +49,16 @@ rollback() {
 }
 on_exit() {
     local status=$?
-    if (( status != 0 )); then rollback; fi
+    if (( status != 0 )); then
+        echo "Release failed with exit code $status; collecting diagnostics before rollback" >&2
+        if declare -p compose >/dev/null 2>&1; then
+            "${compose[@]}" ps -a >&2 || true
+            "${compose[@]}" logs --no-color --tail=100 \
+                setup indexer ingestion-api scoring-worker case-service copilot-worker dashboard caddy >&2 || true
+        fi
+        rollback
+    fi
+    return "$status"
 }
 trap on_exit EXIT
 metadata='http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token'
@@ -107,7 +112,7 @@ if [[ "${VERTEX_ENABLED:-true}" == "true" ]]; then
     "${compose[@]}" exec -T -e COPILOT_CASE_ID="$smoke_id" \
         -e COPILOT_CASE_URL=http://case-service:8000 \
         -e COPILOT_REPORT_PATH=/tmp/copilot_validation.json \
-        ingestion-api python scripts/check_briefs.py
+        copilot-worker python scripts/check_briefs.py
 fi
 https_ready=false
 for attempt in {1..12}; do

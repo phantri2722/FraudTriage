@@ -17,6 +17,8 @@ from app.cases.router import router as cases_router
 from app.core.config import Settings, settings
 from app.core.db import Outbox, database, now
 from app.ingestion.models import Transaction
+from app.monitoring.router import router as monitoring_router
+from app.monitoring.service import metrics_text
 from app.transactions.router import router as transactions_router
 
 
@@ -37,11 +39,13 @@ def create_app(
     app = FastAPI(title=f"FraudTriage {config.service}", lifespan=lifespan)
     app.state.config = config
     app.state.factory = sessions
+
     if config.service == "ingestion":
         app.include_router(transactions_router)
     else:
         app.include_router(cases_router)
         app.include_router(auth_router)
+        app.include_router(monitoring_router)
 
     @app.exception_handler(SQLAlchemyError)
     async def storage_unavailable(request: Request, exc: SQLAlchemyError) -> JSONResponse:
@@ -96,9 +100,10 @@ def create_app(
             if oldest and oldest.tzinfo is None:
                 oldest = oldest.replace(tzinfo=now().tzinfo)
             age = (now() - oldest).total_seconds() if oldest else 0
+            quality_metrics = metrics_text(session) if config.service == "cases" else ""
         return Response(
             f"fraud_outbox_pending {pending}\nfraud_records {records}\n"
-            f"fraud_outbox_oldest_seconds {age}\n",
+            f"fraud_outbox_oldest_seconds {age}\n" + quality_metrics,
             media_type="text/plain; version=0.0.4",
         )
 

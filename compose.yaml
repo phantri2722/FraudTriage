@@ -14,6 +14,10 @@ x-app: &app
     SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
     MAX_BACKLOG: ${MAX_BACKLOG:-10000}
     MAX_INGEST_PER_SECOND: ${MAX_INGEST_PER_SECOND:-250}
+    MONITORING_LOW_SAMPLE_RATE: ${MONITORING_LOW_SAMPLE_RATE:-0.01}
+    MONITORING_INTERVAL_SECONDS: ${MONITORING_INTERVAL_SECONDS:-300}
+    MONITORING_TOKEN_PRICES: ${MONITORING_TOKEN_PRICES:-{}}
+    MONITORING_PRICE_VERSION: ${MONITORING_PRICE_VERSION:-unconfigured}
   volumes:
     - ./artifacts:/app/artifacts:ro
   healthcheck:
@@ -141,6 +145,7 @@ services:
     ports: ["127.0.0.1:9090:9090"]
     volumes:
       - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/monitoring-alerts.yml:/etc/prometheus/monitoring-alerts.yml:ro
       - ./deploy/local-secrets/prometheus-token:/run/secrets/prometheus-token:ro
       - prometheus-data:/prometheus
 

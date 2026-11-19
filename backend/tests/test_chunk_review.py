@@ -36,6 +36,13 @@ def test_authored_review_covers_frozen_cases_and_required_needs_with_real_chunks
     assert "offline_is_fraud" not in json.dumps(review)
 
 
+@pytest.mark.parametrize("newline", [b"\n", b"\r\n"])
+def test_review_binding_accepts_linux_and_windows_checkouts(review_inputs, newline):
+    review, dataset, raw, identity, catalog = review_inputs
+    raw = raw.replace(b"\r\n", b"\n").replace(b"\n", newline)
+    assert validate(review, dataset, raw, identity, catalog)["cases"] == 31
+
+
 def test_review_rejects_changed_evidence_and_changed_playbook(review_inputs):
     review, dataset, raw, identity, catalog = review_inputs
     changed = deepcopy(dataset)

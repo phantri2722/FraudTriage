@@ -47,6 +47,8 @@ def main() -> None:
                     ]
                 )
             )
+        if service == "cases":
+            children.append(subprocess.Popen([sys.executable, "-m", "app.monitoring.worker"]))
         while not stopping:
             if any(child.poll() is not None for child in children):
                 raise RuntimeError(f"A {service} child process exited; restart the whole service")

@@ -55,12 +55,14 @@ def test_upgrade_repeat_check_downgrade_and_upgrade(engine):
         config = config_for(connection)
         command.upgrade(config, "head")
         command.upgrade(config, "head")
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0006"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0007"
         postgres = connection.dialect.name == "postgresql"
         expected = {
             "ingestion": {"transactions", "outbox", "inbox"},
             "scoring": {"scoring_results", "feature_history", "outbox", "inbox"},
-            "cases": {"cases", "case_audit", "auth_users", "auth_sessions", "auth_login_attempts", "outbox", "inbox"},
+            "cases": {"cases", "case_audit", "auth_users", "auth_sessions", "auth_login_attempts", "outbox", "inbox",
+                      "monitoring_predictions", "monitoring_briefs", "feedback_submissions",
+                      "label_reviews", "review_assignments", "evaluation_runs"},
             "copilot": {"brief_jobs", "knowledge_builds", "knowledge_chunks", "outbox", "inbox"},
         }
         if postgres:
@@ -133,7 +135,7 @@ def test_compose_entrypoint_uses_alembic(tmp_path):
     engine = create_engine(url)
     try:
         with engine.connect() as connection:
-            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0006"
+            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0007"
     finally:
         engine.dispose()
 

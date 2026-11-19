@@ -8913,7 +8913,7 @@
   ],
   "source_binding": {
     "dataset_version": "real-test-31-evidence-v1",
-    "dataset_sha256": "4bf976111d3fa713bcb2e294430d0b3053bb29a5df24c073a638f5031201c9f5",
+    "dataset_sha256": "98732a2ed7f155863668c9ed1247dacf0a90b6bcdc3baba461d297731d1631fc",
     "reference_index_id": "9d4c7cfc385b551fa75f0143745896fb3344fad7672c27c9a5340273d35fabe2",
     "index_metadata": {
       "chunk_version": "headings-char1200-overlap150-v1",

@@ -139,14 +139,19 @@ def retrieve_context(session: Session, evidence: dict[str, Any]):
         plan["policy_query"] = {"query": POLICY_QUERY}
         queries.append(plan["policy_query"])
     for item in queries:
+        query_started = time.monotonic()
         query_index, hits = retrieve(
             session, item["query"], limit=CANDIDATE_LIMIT if rerank_enabled else 6)
+        item["latency_ms"] = (time.monotonic() - query_started) * 1000
         if index_id is not None and query_index != index_id:
             raise RuntimeError("Knowledge index changed during multi-query retrieval; retry job")
         index_id = query_index
         item["retrieved_chunk_ids"] = [hit["chunk_id"] for hit in hits]
         rankings.append(hits)
     documents = merge_documents(rankings)
+    # Retain the candidates/rank metadata for post-deployment review and replay.
+    # generation_plan() excludes this audit-only data from the generation prompt.
+    plan["candidate_snapshots"] = deepcopy(rankings)
     if not documents:
         raise RuntimeError("No supporting knowledge found")
     if rerank_enabled:
@@ -172,6 +177,7 @@ def event_handler(session: Session, event: Event, *, context_provider=None) -> N
                         ensure_ascii=False)
     schema = schema_for(evidence, documents)
     validation_failures = []
+    attempt_usage = []
     feedback = ""
     base_instruction = SYSTEM + first_use_instruction(evidence)
     for attempt in range(1, 4):
@@ -179,7 +185,12 @@ def event_handler(session: Session, event: Event, *, context_provider=None) -> N
             base_instruction + "\nBản nháp trước không qua kiểm tra dữ kiện. Hãy soạn lại, "
             "chỉ dùng các evidence_paths và chunk_ids được cung cấp. " + feedback
         )
-        raw, usage = generate(config.llm_model, instruction, prompt, schema)
+        try:
+            raw, usage = generate(config.llm_model, instruction, prompt, schema)
+        except Exception as exc:
+            exc.generation_attempt_usage = attempt_usage
+            raise
+        attempt_usage.append(usage)
         try:
             brief = Brief.model_validate_json(raw)
             validate_brief(brief, evidence, documents)
@@ -189,6 +200,7 @@ def event_handler(session: Session, event: Event, *, context_provider=None) -> N
             feedback = "Kiểm tra cấu trúc, dữ kiện và trích dẫn theo schema."
             if attempt == 3:
                 exc.generation_validation_failures = validation_failures
+                exc.generation_attempt_usage = attempt_usage
                 raise
     data = {**brief.model_dump(), "job_id": event.event_id,
             "citations": documents, "index_id": index_id,
@@ -200,6 +212,7 @@ def event_handler(session: Session, event: Event, *, context_provider=None) -> N
             "evidence_hash": hashlib.sha256(json.dumps(evidence, sort_keys=True).encode()).hexdigest(),
             "prompt": prompt, "system_instruction": instruction, "raw_response": raw,
             "usage": usage, "generation_attempts": attempt,
+            "generation_attempt_usage": attempt_usage,
             "generation_validation_failures": validation_failures,
             "generation_latency_ms": (time.monotonic() - started) * 1000,
             "brief_latency_ms": (now() - event.occurred_at).total_seconds() * 1000}
@@ -215,5 +228,7 @@ def failed(session: Session, event: Event, exc: Exception) -> None:
             "model": settings().llm_model, "terminal_failure": True}
     if hasattr(exc, "generation_validation_failures"):
         data["generation_validation_failures"] = exc.generation_validation_failures
+    if hasattr(exc, "generation_attempt_usage"):
+        data["generation_attempt_usage"] = exc.generation_attempt_usage
     session.add(BriefJob(id=event.event_id, data=data))
     emit(session, derived(event, "brief.failed", data))

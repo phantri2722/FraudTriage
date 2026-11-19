@@ -7,11 +7,12 @@ from pathlib import Path
 
 import httpx
 import numpy as np
+from app.core.config import Settings
 from dotenv import dotenv_values
 
 
 def main():
-    env = dotenv_values(".env")
+    env = {**dotenv_values(".env"), **os.environ}
     key = os.getenv("ANALYST_API_KEY") or env.get("ANALYST_API_KEY")
     if not key:
         raise RuntimeError("ANALYST_API_KEY is required for brief validation")
@@ -47,7 +48,8 @@ def main():
         assert all(set(step["chunk_ids"]) <= ids for step in brief["checklist"])
         assert brief["limitations"] and brief["evidence_snapshot"]
         assert brief["prompt_version"] and brief["index_id"]
-        assert brief["model"] == env.get("LLM_MODEL", "gpt-4o-mini")
+        expected_model = env.get("LLM_MODEL") or Settings(_env_file=None).llm_model
+        assert brief["model"] == expected_model, "Brief model differs from runtime configuration"
     report = {"sample_cases": len(cases), "completed": len(complete), "failed": failed,
               "pending": pending, "citation_integrity": "passed",
               "models": sorted({b["model"] for b in complete}),
