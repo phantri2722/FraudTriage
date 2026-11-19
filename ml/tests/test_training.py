@@ -157,13 +157,19 @@ def test_summary_rejects_malformed_markers(document):
         update_document(document, START + END)
 
 
-def test_cloud_job_evaluates_versions_on_same_full_csv_and_keeps_gate(tmp_path, monkeypatch):
+@pytest.mark.parametrize("separate_app_release", [False, True])
+def test_cloud_job_evaluates_versions_on_same_full_csv_and_keeps_gate(
+    tmp_path, monkeypatch, separate_app_release,
+):
     release, champion = "a" * 40, "b" * 40
     data = tmp_path / "data" / "sparkov-v1"
     data.mkdir(parents=True)
     for filename in ["fraudTrain.csv", "fraudTest.csv"]:
         (data / filename).write_text("already downloaded")
-    (tmp_path / "champion.json").write_text(json.dumps({"release_id": champion}))
+    pointer = {"release_id": champion}
+    if separate_app_release:
+        pointer = {"release_id": "c" * 40, "model_release_id": champion}
+    (tmp_path / "champion.json").write_text(json.dumps(pointer))
     monkeypatch.setenv("RELEASE_ID", release)
     monkeypatch.setenv("ML_MAX_REVIEW_RATE", ".05")
     monkeypatch.setattr(ml_job, "Path", lambda value: tmp_path if value == "/mnt/ml" else Path(value))

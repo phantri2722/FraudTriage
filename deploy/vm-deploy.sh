@@ -5,7 +5,9 @@ set -euo pipefail
 release_id="${1:?full Git SHA required}"
 app_image="${2:?app image digest required}"
 dashboard_image="${3:?dashboard image digest required}"
+model_release_id="${4:-$release_id}"
 [[ "$release_id" =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid release ID' >&2; exit 2; }
+[[ "$model_release_id" =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid model release ID' >&2; exit 2; }
 [[ "$app_image" == *@sha256:* && "$dashboard_image" == *@sha256:* ]] || {
     echo 'Both images must be pinned by digest' >&2; exit 2;
 }
@@ -13,7 +15,7 @@ cd /opt/fraudtriage
 python3 deploy/init_vm_env.py
 hostname="fraudtriage.34.124.164.201.sslip.io"
 bucket="fraudtriage-886585826488-ml"
-model_path="runs/$release_id/model.joblib"
+model_path="runs/$model_release_id/model.joblib"
 mkdir -p artifacts
 backup="artifacts/rollback-$(date +%Y%m%d%H%M%S)"
 mkdir -p "$backup"
@@ -91,6 +93,7 @@ EMBEDDING_MODEL=gemini-embedding-2
 PLAYBOOK_VERSION=demo-v3
 APP_IMAGE=$app_image
 DASHBOARD_IMAGE=$dashboard_image
+MODEL_RELEASE_ID=$model_release_id
 PUBLIC_HOSTNAME=$hostname
 PROXY_SHARED_SECRET=$proxy_secret
 EOF

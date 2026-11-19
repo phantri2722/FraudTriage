@@ -12,11 +12,11 @@ on:
       - ml/tests/test_release_summary.py
   workflow_dispatch:
     inputs:
-      report_release_id:
-        description: 'Existing release Git SHA: show reports only, without training or deploying (leave blank for a full release)'
+      force_train:
+        description: 'Train and evaluate a new model even when ML inputs have not changed'
         required: false
-        default: ''
-        type: string
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -27,50 +27,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  report:
-    name: Show existing release ML comparison
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.report_release_id != '' }}
-    runs-on: ubuntu-latest
-    environment: production
-    env:
-      REPORT_RELEASE_ID: ${{ inputs.report_release_id }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Validate release ID
-        run: '[[ "$REPORT_RELEASE_ID" =~ ^[0-9a-f]{40}$ ]]'
-      - uses: google-github-actions/auth@v3
-        with:
-          project_id: ${{ vars.GCP_PROJECT_ID }}
-          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-          service_account: ${{ vars.GCP_CI_SERVICE_ACCOUNT }}
-      - uses: google-github-actions/setup-gcloud@v3
-      - name: Download recorded ML evaluation reports
-        run: |
-          mkdir -p reports/release-ml
-          prefix="gs://fraudtriage-886585826488-ml/runs/$REPORT_RELEASE_ID"
-          for file in candidate_evaluation.json baseline_evaluation.json gate.json; do
-            if ! gcloud storage cp "$prefix/$file" "reports/release-ml/$file"; then
-              echo "::warning::ML report unavailable: $file"
-            fi
-          done
-          test -s reports/release-ml/candidate_evaluation.json
-          test -s reports/release-ml/gate.json
-      - name: Show model comparison in run summary
-        if: ${{ !cancelled() }}
-        run: >-
-          python scripts/write_release_ml_summary.py
-          --directory reports/release-ml --output reports/release-ml/summary.md
-          --release-id "$REPORT_RELEASE_ID"
-      - name: Upload ML comparison reports
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: ml-comparison-${{ inputs.report_release_id }}
-          path: reports/release-ml/
-          if-no-files-found: warn
-          retention-days: 90
   images:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.report_release_id == '' }}
     runs-on: ubuntu-latest
     environment: production
     steps:
@@ -105,8 +62,15 @@ jobs:
     needs: images
     runs-on: ubuntu-latest
     environment: production
+    outputs:
+      train: ${{ steps.plan.outputs.train }}
+      model_release_id: ${{ steps.plan.outputs.model_release_id }}
+      baseline_release_id: ${{ steps.plan.outputs.baseline_release_id }}
+      baseline_model_release_id: ${{ steps.plan.outputs.baseline_model_release_id }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           name: release-images-${{ github.sha }}
@@ -116,8 +80,27 @@ jobs:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_CI_SERVICE_ACCOUNT }}
       - uses: google-github-actions/setup-gcloud@v3
+      - name: Select training or reuse the production model
+        id: plan
+        env:
+          FORCE_TRAIN: ${{ inputs.force_train || false }}
+        run: |
+          set -euo pipefail
+          bucket="gs://fraudtriage-886585826488-ml"
+          gcloud storage ls "$bucket/" > bucket-objects.txt
+          if grep -Fxq "$bucket/champion.json" bucket-objects.txt; then
+            gcloud storage cp "$bucket/champion.json" champion.json
+          else
+            printf '{}\n' > champion.json
+          fi
+          args=()
+          if [[ "$FORCE_TRAIN" == true ]]; then args+=(--force-train); fi
+          python deploy/release_plan.py --champion champion.json --head "$GITHUB_SHA" "${args[@]}"
+          jq -r 'to_entries[] | select(.key != "reason") | "\(.key)=\(.value)"' release-plan.json >> "$GITHUB_OUTPUT"
+          jq -r '"ML: \(.reason). Model release: `\(.model_release_id)`."' release-plan.json >> "$GITHUB_STEP_SUMMARY"
       - name: Run versioned training on Cloud Run Jobs
         id: train
+        if: steps.plan.outputs.train == 'true'
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
           GCP_REGION: ${{ vars.GCP_REGION }}
@@ -134,7 +117,7 @@ jobs:
           gcloud run jobs execute fraudtriage-ml \
             --project="$GCP_PROJECT_ID" --region="$GCP_REGION" --wait --quiet
       - name: Download ML evaluation reports
-        if: ${{ !cancelled() && steps.train.outcome != 'skipped' }}
+        if: ${{ !cancelled() && steps.plan.outputs.train == 'true' && steps.train.outcome != 'skipped' }}
         run: |
           mkdir -p reports/release-ml
           prefix="gs://fraudtriage-886585826488-ml/runs/$GITHUB_SHA"
@@ -144,20 +127,20 @@ jobs:
             fi
           done
       - name: Show model comparison in run summary
-        if: ${{ !cancelled() && steps.train.outcome != 'skipped' }}
+        if: ${{ !cancelled() && steps.plan.outputs.train == 'true' && steps.train.outcome != 'skipped' }}
         run: >-
           python scripts/write_release_ml_summary.py
           --directory reports/release-ml --output reports/release-ml/summary.md
       - name: Upload ML comparison reports
         uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() && steps.train.outcome != 'skipped' }}
+        if: ${{ !cancelled() && steps.plan.outputs.train == 'true' && steps.train.outcome != 'skipped' }}
         with:
           name: ml-comparison-${{ github.sha }}
           path: reports/release-ml/
           if-no-files-found: warn
           retention-days: 90
   deploy:
-    needs: ml
+    needs: [images, ml]
     runs-on: ubuntu-latest
     environment: production
     steps:
@@ -180,14 +163,25 @@ jobs:
       - name: Deploy immutable images and model to VM
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          TRAIN_MODEL: ${{ needs.ml.outputs.train }}
+          MODEL_RELEASE_ID: ${{ needs.ml.outputs.model_release_id }}
+          BASELINE_RELEASE_ID: ${{ needs.ml.outputs.baseline_release_id }}
+          BASELINE_MODEL_RELEASE_ID: ${{ needs.ml.outputs.baseline_model_release_id }}
         run: |
           set -euo pipefail
           bucket="gs://fraudtriage-886585826488-ml"
-          gcloud storage cp "$bucket/runs/$GITHUB_SHA/gate.json" gate.json
-          jq -e '.passed == true' gate.json >/dev/null
-          expected="$(jq -r '.baseline_release_id // empty' gate.json)"
-          current="$(gcloud storage cat "$bucket/champion.json" 2>/dev/null | jq -r '.release_id' || true)"
-          test "$expected" = "$current"
+          if [[ "$TRAIN_MODEL" == true ]]; then
+            gcloud storage cp "$bucket/runs/$MODEL_RELEASE_ID/gate.json" gate.json
+            jq -e '.passed == true' gate.json >/dev/null
+            test "$(jq -r '.baseline_release_id // empty' gate.json)" = "$BASELINE_MODEL_RELEASE_ID"
+          fi
+          gcloud storage ls "$bucket/" > bucket-objects.txt
+          current=""
+          if grep -Fxq "$bucket/champion.json" bucket-objects.txt; then
+            gcloud storage cp "$bucket/champion.json" current-champion.json
+            current="$(jq -er '.release_id' current-champion.json)"
+          fi
+          test "$BASELINE_RELEASE_ID" = "$current"
           tar -czf release.tar.gz compose.yaml deploy/Caddyfile deploy/compose.gcp.yaml \
             deploy/init_vm_env.py deploy/sync_openai_key.py deploy/vm-deploy.sh
           gcloud compute scp release.tar.gz fraudtriage-demo:/tmp/release.tar.gz \
@@ -195,15 +189,16 @@ jobs:
             --tunnel-through-iap --quiet
           app_image="$(cat app-image.txt)"
           dashboard_image="$(cat dashboard-image.txt)"
-          printf -v remote 'sudo mkdir -p /opt/fraudtriage && sudo tar -xzf /tmp/release.tar.gz -C /opt/fraudtriage && sudo bash /opt/fraudtriage/deploy/vm-deploy.sh %q %q %q' \
-            "$GITHUB_SHA" "$app_image" "$dashboard_image"
+          printf -v remote 'sudo mkdir -p /opt/fraudtriage && sudo tar -xzf /tmp/release.tar.gz -C /opt/fraudtriage && sudo bash /opt/fraudtriage/deploy/vm-deploy.sh %q %q %q %q' \
+            "$GITHUB_SHA" "$app_image" "$dashboard_image" "$MODEL_RELEASE_ID"
           gcloud compute ssh fraudtriage-demo \
             --project="$GCP_PROJECT_ID" --zone=asia-southeast1-a \
             --tunnel-through-iap --quiet --command="$remote"
           jq -n --arg release_id "$GITHUB_SHA" \
-            --arg model_uri "$bucket/runs/$GITHUB_SHA/model.joblib" \
+            --arg model_release_id "$MODEL_RELEASE_ID" \
+            --arg model_uri "$bucket/runs/$MODEL_RELEASE_ID/model.joblib" \
             --arg app_image "$app_image" --arg dashboard_image "$dashboard_image" \
-            '{release_id:$release_id,model_uri:$model_uri,app_image:$app_image,dashboard_image:$dashboard_image}' \
+            '{release_id:$release_id,model_release_id:$model_release_id,model_uri:$model_uri,app_image:$app_image,dashboard_image:$dashboard_image}' \
             > release.json
           gcloud storage cp release.json "$bucket/releases/$GITHUB_SHA.json"
           gcloud storage cp release.json "$bucket/champion.json"
