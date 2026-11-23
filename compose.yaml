@@ -121,7 +121,7 @@ services:
       GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:-fraudtriage}
       GOOGLE_CLOUD_LOCATION: ${GOOGLE_CLOUD_LOCATION:-global}
       VERTEX_AUTH_MODE: adc
-      LLM_MODEL: ${LLM_MODEL:-gemini-3.5-flash-lite}
+      LLM_MODEL: ${LLM_MODEL:-gemini-3.1-flash-lite}
       RAG_RERANK: ${RAG_RERANK:-true}
       RAG_BM25_K1: ${RAG_BM25_K1:-1.2}
       RAG_BM25_B: ${RAG_BM25_B:-0.75}

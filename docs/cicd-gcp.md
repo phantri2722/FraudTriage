@@ -7,7 +7,7 @@
 - Bucket `fraudtriage-886585826488-ml` lưu dataset, model, báo cáo và manifest theo commit.
 - Cloud Run Job `fraudtriage-ml` dùng service account `fraudtriage-ml` để train và đánh giá offline.
 - Workflow cấu hình job train full-data với 4 CPU, RAM 8 GiB và timeout 1 giờ;
-  chỉ train một CatBoost trên CPU. Máy local có thể chọn `--task-type GPU`.
+  train LightGBM với cấu hình cố định, không chạy Optuna.
 - VM `fraudtriage-demo` ở `asia-southeast1-a`, loại `e2-standard-2`, IP `34.124.164.201`.
 - GitHub Actions dùng Workload Identity Federation, chỉ nhận token từ nhánh `main` của repository này.
 - CI có quyền ghi Artifact Registry và bucket ML, cập nhật đúng Cloud Run Job, đăng nhập quản trị đúng VM qua IAP và OS Login.
@@ -37,8 +37,9 @@ release lỗi trước đó vẫn được phát hiện.
 
 Chỉ train khi đổi `ml/**` (trừ tests/notebooks/tài liệu), `backend/app/scoring/**`,
 `deploy/ml_job.py`, `scripts/download_data.py`, Dockerfile hoặc các file khai báo/khóa
-dependency Python. Khi đó Cloud Run Job train và đánh giá candidate/champion trên
-cùng CSV, ghi `gate.json`; chỉ deploy khi gate đạt. Thay đổi giao diện, Brief,
+dependency Python. Cloud Run Job đánh giá candidate trên CSV cố định, dùng báo cáo
+từ lần đánh giá champion và kiểm tra SHA-256 của cả CSV lẫn artifact champion.
+Job ghi `gate.json` và chỉ deploy khi gate đạt. Thay đổi giao diện, Brief,
 case hoặc monitoring dùng lại model hiện hành, bỏ qua train và gate mới. Lần đầu
 chưa có champion phải train; Run workflow có cờ `force_train` để chủ động train lại.
 Danh sách file được quản lý trong `deploy/release_plan.py`.
@@ -74,7 +75,7 @@ Hiện chưa đăng ký artifact vào Vertex AI Model Registry.
 
 Runtime `.env` được tạo một lần trên VM với mật khẩu ngẫu nhiên, không in ra CI và không
 commit. Đọc mật khẩu ban đầu chỉ qua phiên SSH quản trị vào VM. Copilot dùng Vertex AI
-`gemini-3.5-flash-lite` và `gemini-embedding-2`, OAuth bằng service account gắn VM,
+`gemini-3.1-flash-lite` và `gemini-embedding-2`, OAuth bằng service account gắn VM,
 project `fraudtriage`, endpoint `global`; không cần Gemini API key. Service account
 runtime cần quyền gọi Vertex AI, ví dụ `roles/aiplatform.user`, API aiplatform được
 bật và scope cloud-platform. Mỗi release chạy indexer và kiểm tra một Case Brief thật

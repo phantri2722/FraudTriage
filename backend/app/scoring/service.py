@@ -48,7 +48,7 @@ def handler(predictor: Predictor) -> Callable[[Session, Event], None]:
             history = deepcopy(history_row.state) if history_row is not None else {}
             score, snapshot = predictor.predict(transaction, history=deepcopy(history))
             # The ML contract owns the JSON format; persist its entire returned state unchanged.
-            from fraud_ml.features import update_history
+            from fraud_ml.lightgbm_features import update_history
 
             updated = update_history(history, transaction)
             if history_row is None:

@@ -8,6 +8,7 @@ from app.copilot.models import BriefJob
 from app.copilot.topics import (
     QUERIES,
     SUPPORTED_FEATURE_VERSION,
+    TOPIC_VERSION,
     merge_documents,
     topic_plan,
 )
@@ -22,48 +23,54 @@ def evidence(**features):
     return {"processing": "scored", "feature_version": SUPPORTED_FEATURE_VERSION,
             "transaction": {"amt": 900, "category": "shopping_net"},
             "risk": "high", "score": .9,
-            "features": {"has_history": 1, "trans_num_per_card": 6, **features}}
+            "features": features}
 
 
-@pytest.mark.parametrize(("flag", "topic"), [
-    ("unusual_amount", "amount"), ("high_daily_activity", "frequency"),
-    ("is_rapid_succession", "frequency"), ("unusual_location", "geography"),
-    ("is_impossible_travel", "geography"), ("is_night", "time"),
-    ("merchant_first_use", "merchant_category"),
-    ("category_first_use", "merchant_category"),
+@pytest.mark.parametrize(("features", "topic"), [
+    ({"txn_count_7d": 5, "amt_ratio_to_card_mean": 3, "amt_dev_from_card_mean": 100}, "amount"),
+    ({"txn_count_1h": 5}, "frequency"),
+    ({"txn_count_1h": 3, "secs_since_prev_txn": 300}, "frequency"),
+    ({"dist_from_prev_txn_km": 100, "secs_since_prev_txn": 900}, "geography"),
+    ({"dist_from_prev_txn_km": 100, "secs_since_prev_txn": 0}, "geography"),
 ])
-def test_each_topic_can_be_selected(flag, topic):
-    plan = topic_plan(evidence(**{flag: 1}))
+def test_each_topic_can_be_selected(features, topic):
+    plan = topic_plan(evidence(**features))
     assert [q["topic"] for q in plan["queries"]] == [topic]
-    assert f"features.{flag}" in plan["queries"][0]["evidence_paths"]
+    assert set(plan["queries"][0]["evidence_paths"]) == {f"features.{key}" for key in features}
 
 
-def test_all_triggers_keep_all_five_eligible_topics():
-    plan = topic_plan(evidence(unusual_amount=1, high_daily_activity=1,
-                               unusual_location=1, is_night=1, merchant_first_use=1))
-    assert plan["eligible_topics"] == [
-        "amount", "frequency", "geography", "time", "merchant_category"]
+def all_topics_evidence():
+    return evidence(txn_count_7d=5, amt_ratio_to_card_mean=3, amt_dev_from_card_mean=100,
+                    txn_count_1h=3, dist_from_prev_txn_km=100, secs_since_prev_txn=300)
+
+
+def test_all_triggers_keep_all_three_eligible_topics():
+    plan = topic_plan(all_topics_evidence())
+    assert plan["eligible_topics"] == ["amount", "frequency", "geography"]
     assert [q["topic"] for q in plan["queries"]] == plan["eligible_topics"]
-    assert len({q["query"] for q in plan["queries"]}) == 5
+    assert len({q["query"] for q in plan["queries"]}) == 3
 
 
-@pytest.mark.parametrize("count", [1, 2, 5, None, "6", float("nan")])
+@pytest.mark.parametrize("count", [0, 4, None, "6", True, 5.5, float("nan")])
 def test_insufficient_or_invalid_history_does_not_trigger_comparisons(count):
-    plan = topic_plan(evidence(trans_num_per_card=count, unusual_amount=1,
-                               unusual_location=1, merchant_first_use=1))
+    plan = topic_plan(evidence(txn_count_7d=count, amt_ratio_to_card_mean=3,
+                               amt_dev_from_card_mean=100))
     assert plan["queries"][0]["topic"] == "general_review"
 
 
-def test_cold_start_new_merchant_is_not_treated_as_behavioral_change():
-    plan = topic_plan(evidence(has_history=0, trans_num_per_card=1,
-                               merchant_first_use=1, category_first_use=1,
-                               unusual_amount=1, is_night=1))
-    assert [q["topic"] for q in plan["queries"]] == ["time"]
+@pytest.mark.parametrize("version", [SUPPORTED_FEATURE_VERSION, "catboost-causal-account-v2"])
+def test_time_and_merchant_flags_do_not_select_topics(version):
+    item = evidence(is_night=1, merchant_first_use=1, category_first_use=1,
+                    has_history=1, trans_num_per_card=6)
+    item["feature_version"] = version
+    assert topic_plan(item)["queries"][0]["topic"] == "general_review"
 
 
-@pytest.mark.parametrize("value", [None, "1", True, float("inf"), float("nan"), 2])
-def test_invalid_flags_are_not_truthy_signals(value):
-    assert topic_plan(evidence(unusual_amount=value))["queries"][0]["topic"] == "general_review"
+@pytest.mark.parametrize("value", [None, "1", True, float("inf"), float("nan"), -1, 901])
+def test_invalid_or_out_of_range_elapsed_does_not_block_other_topics(value):
+    plan = topic_plan(evidence(txn_count_1h=5, dist_from_prev_txn_km=100,
+                               secs_since_prev_txn=value))
+    assert plan["eligible_topics"] == ["frequency"]
 
 
 @pytest.mark.parametrize("version", [None, "baseline-amt-category-hour-v1", "future-v3"])
@@ -101,7 +108,7 @@ def test_multi_query_brief_audit_and_index_consistency(tmp_path, monkeypatch, sw
     engine = create_engine(f"sqlite:///{tmp_path / 'topics.db'}")
     Base.metadata.create_all(engine)
     factory = sessionmaker(engine, expire_on_commit=False)
-    item = evidence(unusual_amount=1, high_daily_activity=1, unusual_location=1)
+    item = all_topics_evidence()
     calls = []
 
     def retrieve(session, query, limit=6):
@@ -140,7 +147,7 @@ def test_multi_query_brief_audit_and_index_consistency(tmp_path, monkeypatch, sw
         with factory() as session:
             result = session.get(BriefJob, event.event_id).data
             assert len(calls) == 4
-            assert result["retrieval_plan"]["version"] == "feature-rules-v3-all-eligible"
+            assert result["retrieval_plan"]["version"] == TOPIC_VERSION
             assert result["retrieval_plan"]["retrieval_version"] == "hybrid-bm25-vector-reciprocal-rank-v5"
             assert result["retrieval_plan"]["retrieval_config"]["bm25_weight"] == .2
             assert result["retrieval_plan"]["retrieval_config"]["rrf_k"] == 0
@@ -153,7 +160,7 @@ def test_feature_version_reaches_topic_selection_through_service_events(tmp_path
     engine = create_engine(f"sqlite:///{tmp_path / 'events.db'}")
     Base.metadata.create_all(engine)
     factory = sessionmaker(engine, expire_on_commit=False)
-    item = evidence(unusual_amount=1)
+    item = evidence(txn_count_7d=5, amt_ratio_to_card_mean=3, amt_dev_from_card_mean=100)
 
     class Predictor:
         version = "model-test"

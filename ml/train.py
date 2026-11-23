@@ -1,4 +1,4 @@
-"""Train one CatBoost; validation selects tree count and fixed routing thresholds."""
+"""Train the selected 24-feature LightGBM with fixed parameters and validation quotas."""
 
 import argparse
 import gc
@@ -7,13 +7,13 @@ import json
 import time
 from pathlib import Path
 
-import catboost
 import joblib
-import numpy as np
-from catboost import Pool
-from fraud_ml.features import CATEGORICAL, FEATURE_VERSION, FEATURES, features, load_rows
+import lightgbm
+import pandas as pd
+from fraud_ml.lightgbm_features import CATEGORICAL, FEATURE_VERSION, FEATURES, prepare
 from fraud_ml.metrics import METRIC_DEFINITIONS, metrics
 from fraud_ml.pipeline import build_model
+from fraud_ml.thresholds import quota_threshold
 from threadpoolctl import threadpool_limits
 
 
@@ -29,11 +29,15 @@ def split_info(rows):
 
 def train(args):
     log("Loading chronological train/validation and later test data")
-    source = load_rows(args.train_csv, args.train_rows)
-    test = load_rows(args.test_csv, args.test_rows)
+    source = pd.read_csv(args.train_csv, dtype={"cc_num": str}, nrows=args.train_rows,
+                         parse_dates=["trans_date_trans_time", "dob"])
+    test = pd.read_csv(args.test_csv, dtype={"cc_num": str}, nrows=args.test_rows,
+                       parse_dates=["trans_date_trans_time", "dob"])
+    source = source.sort_values(["trans_date_trans_time", "trans_num"], kind="stable").reset_index(drop=True)
+    test = test.sort_values(["trans_date_trans_time", "trans_num"], kind="stable").reset_index(drop=True)
     boundary = source.iloc[int(len(source) * .8)].trans_date_trans_time
-    training = source[source.trans_date_trans_time < boundary]
-    validation = source[source.trans_date_trans_time >= boundary]
+    training = source[source.trans_date_trans_time < boundary].copy()
+    validation = source[source.trans_date_trans_time >= boundary].copy()
     if source.trans_date_trans_time.max() >= test.trans_date_trans_time.min():
         raise ValueError("Train/validation must precede test in time")
     if set(source.trans_num) & set(test.trans_num):
@@ -42,56 +46,54 @@ def train(args):
         if rows.is_fraud.nunique() != 2:
             raise ValueError("Each split needs both classes; increase row limits")
     report = {
-        "model": "catboost", "feature_version": FEATURE_VERSION, "features": FEATURES,
-        "catboost_version": catboost.__version__,
+        "model": "lightgbm", "feature_version": FEATURE_VERSION, "features": FEATURES,
+        "lightgbm_version": lightgbm.__version__,
         "protocol": "Full source by default; chronological 80/20 train/validation; later test file",
         "history_policy": "cold_start_each_split",
-        "threshold_policy": "Validation quantiles: review ~5%, high ~1%; frozen before test",
+        "threshold_policy": "Validation capacity: total review ~4%, high ~0.5%; frozen before test",
         "metric_definitions": METRIC_DEFINITIONS,
         "splits": {name: split_info(rows) for name, rows in
                    [("train", training), ("validation", validation), ("test", test)]},
         "data_hash": hashlib.sha256(source.to_csv(index=False).encode()).hexdigest(),
     }
-    model = build_model(args.task_type, args.threads, args.iterations)
+    model = build_model(args.threads, args.iterations)
     report["parameters"] = model.get_params()
-    rule_thresholds = np.quantile(training.amt, [.95, .99]).tolist()
     log(f"Building causal features for {len(training):,} train rows")
-    train_pool = Pool(features(training), training.is_fraud, cat_features=CATEGORICAL)
+    train_x = prepare(training)
+    train_y = training.is_fraud.to_numpy(dtype=int)
     log(f"Building causal features for {len(validation):,} validation rows")
-    val_pool = Pool(features(validation), validation.is_fraud, cat_features=CATEGORICAL)
+    val_x = prepare(validation)
     val_labels = validation.is_fraud.to_numpy()
     del source, training, validation
     gc.collect()
-    log(f"Training one CatBoost on {args.task_type}")
+    log("Training fixed-parameter LightGBM on CPU")
     started = time.perf_counter()
-    model.fit(train_pool, eval_set=val_pool, early_stopping_rounds=50)
+    model.fit(train_x, train_y, eval_set=[(val_x, val_labels)],
+              eval_metric="average_precision", categorical_feature=CATEGORICAL,
+              callbacks=[lightgbm.early_stopping(50, verbose=False)])
     report["fit_seconds"] = time.perf_counter() - started
-    report["best_iteration"] = model.get_best_iteration()
-    val_scores = model.predict_proba(val_pool, thread_count=args.threads)[:, 1]
-    thresholds = np.quantile(val_scores, [.95, .99]).tolist()
+    report["best_iteration"] = model.best_iteration_
+    val_scores = model.predict_proba(val_x)[:, 1]
+    thresholds = [quota_threshold(val_scores, .04), quota_threshold(val_scores, .005)]
     report["thresholds"] = thresholds
     report["validation"] = metrics(val_labels, val_scores, *thresholds)
-    del train_pool, val_pool, val_labels, val_scores
+    del train_x, train_y, val_x, val_labels, val_scores
     gc.collect()
     if not args.skip_test_report:
         log(f"Evaluating {len(test):,} test rows with thresholds frozen on validation")
-        scores = model.predict_proba(features(test), thread_count=args.threads)[:, 1]
+        scores = model.predict_proba(prepare(test))[:, 1]
         report["test"] = metrics(test.is_fraud, scores, *thresholds)
-        report["rule_amount_baseline"] = {
-            "thresholds_from_train": rule_thresholds,
-            "test": metrics(test.is_fraud, test.amt.to_numpy(), *rule_thresholds),
-        }
     # Include feature implementation and fitted tree count so versions identify actual training.
-    feature_code = Path(__file__).with_name("fraud_ml") / "features.py"
+    feature_code = Path(__file__).with_name("fraud_ml") / "lightgbm_features.py"
     report["feature_code_sha256"] = hashlib.sha256(feature_code.read_bytes()).hexdigest()
     version = hashlib.sha256(json.dumps({
         key: report[key] for key in ["data_hash", "parameters", "feature_version",
-                                    "feature_code_sha256", "catboost_version", "best_iteration"]
+                                    "feature_code_sha256", "lightgbm_version", "best_iteration"]
     }, sort_keys=True).encode()).hexdigest()[:12]
     artifact = {
-        "pipeline": model, "model_version": f"catboost-{version}",
-        "feature_version": FEATURE_VERSION, "routing_version": f"validation-q95-q99-{version}",
-        "thresholds": thresholds, "metadata": report, "predict_kwargs": {"thread_count": 1},
+        "pipeline": model, "model_version": f"lightgbm-recall-{version}",
+        "feature_version": FEATURE_VERSION, "routing_version": f"validation-q96-q995-{version}",
+        "thresholds": thresholds, "metadata": report, "predict_kwargs": {},
     }
     path = Path(args.artifact)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -114,7 +116,6 @@ def arguments():
     parser.add_argument("--artifact", default="artifacts/model.joblib")
     parser.add_argument("--report", default="reports/ml_metrics.json")
     parser.add_argument("--skip-test-report", action="store_true")
-    parser.add_argument("--task-type", choices=["CPU", "GPU"], default="CPU")
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--iterations", type=int, default=600)
     args = parser.parse_args()

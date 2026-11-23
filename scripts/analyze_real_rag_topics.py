@@ -11,32 +11,33 @@ from collections import Counter
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 from threadpoolctl import threadpool_limits
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 sys.path.insert(0, str(ROOT / "ml"))
 
-from app.copilot.topics import MIN_HISTORY, SUPPORTED_FEATURE_VERSION  # noqa: E402
+from app.copilot.topics import (  # noqa: E402
+    SUPPORTED_FEATURE_VERSION,
+    TOPIC_VERSION,
+    topic_plan,
+)
 from fraud_ml.features import load_rows  # noqa: E402
 from fraud_ml.predictor import Predictor  # noqa: E402
 
-TOPICS = ["amount", "frequency", "geography", "time", "merchant_category"]
+TOPICS = ["amount", "frequency", "geography"]
 
 
 def topic_masks(frame):
-    """Full uncapped investigation needs; deliberately separate from topic_plan."""
-    mature = (frame.has_history == 1) & (frame.trans_num_per_card >= MIN_HISTORY + 1)
-    previous = (frame.has_history == 1) & (frame.trans_num_per_card >= 2)
-    return {
-        "amount": mature & ((frame.unusual_amount == 1) | (frame.very_unusual_amount == 1)),
-        "frequency": (frame.high_daily_activity == 1)
-        | (previous & (frame.is_rapid_succession == 1)),
-        "geography": mature & ((frame.unusual_location == 1) | (frame.is_impossible_travel == 1)),
-        "time": frame.is_night == 1,
-        "merchant_category": mature & ((frame.merchant_first_use == 1)
-                                       | (frame.category_first_use == 1)),
-    }
+    """Measure the same topic rules used for Case Briefs."""
+    counts = {topic: np.zeros(len(frame), dtype=bool) for topic in TOPICS}
+    for index, features in enumerate(frame.to_dict(orient="records")):
+        plan = topic_plan({"feature_version": SUPPORTED_FEATURE_VERSION,
+                           "processing": "scored", "features": features})
+        for topic in plan["eligible_topics"]:
+            counts[topic][index] = True
+    return {topic: pd.Series(mask, index=frame.index) for topic, mask in counts.items()}
 
 
 def digest(path):
@@ -48,13 +49,11 @@ def digest(path):
 
 
 def main():
-    import pandas as pd
-
     source, artifact = ROOT / "datasets/fraudTest.csv", ROOT / "artifacts/model.joblib"
     out = ROOT / "reports"
     out.mkdir(exist_ok=True)
     identity = {"source_sha256": digest(source), "artifact_sha256": digest(artifact),
-                "history_policy": "cold_start_each_split", "min_history": MIN_HISTORY}
+                "history_policy": "cold_start_each_split", "topic_version": TOPIC_VERSION}
     cache_dir = ROOT / ".cache/rag-evaluation"
     cache_dir.mkdir(parents=True, exist_ok=True)
     cache, manifest = cache_dir / "real_rag_test.pkl", cache_dir / "real_rag_test_cache.json"
@@ -94,7 +93,7 @@ def main():
         counts = count[select]
         summary["populations"][name] = {
             "rows": int(select.sum()), "max_topics": int(counts.max()),
-            "count_distribution": {str(k): int((counts == k).sum()) for k in range(6)},
+            "count_distribution": {str(k): int((counts == k).sum()) for k in range(len(TOPICS) + 1)},
             "above_three": int((counts > 3).sum()),
             "above_three_rate": float((counts > 3).mean()),
             "topic_counts": {k: int(mask[select].sum()) for k, mask in masks.items()},

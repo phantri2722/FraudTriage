@@ -1,29 +1,26 @@
-"""Build the same preprocessing and gradient boosting pipeline as the notebook."""
+"""Build the selected, fixed-parameter LightGBM model."""
 
+import lightgbm as lgb
 import numpy as np
-from catboost import CatBoostClassifier
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import OrdinalEncoder
 
-from fraud_ml.features import CATEGORICAL
+BEST_LIGHTGBM_PARAMS = {
+    "objective": "binary", "metric": "average_precision", "boosting_type": "gbdt",
+    "random_state": 42, "num_leaves": 114, "max_depth": 11,
+    "learning_rate": 0.05727634609647072, "min_child_samples": 29,
+    "subsample": 0.9417189367494597, "colsample_bytree": 0.6095130400957796,
+    "reg_alpha": 0.12487867572732689, "reg_lambda": 0.0025795592335068978,
+    "scale_pos_weight": 1.6361971523298013, "verbose": -1,
+}
 
 
-def build_model(task_type="CPU", thread_count=4, iterations=600):
-    """One fixed CatBoost configuration; validation controls early stopping."""
-    params = {
-        "iterations": iterations, "depth": 10, "learning_rate": 0.037478113360623636,
-        "l2_leaf_reg": 7.976195410250031, "scale_pos_weight": 243.9498941564189,
-        "bagging_temperature": 0.8948273504276488,
-        "random_strength": 1.9947499470277128, "border_count": 240,
-        "cat_features": CATEGORICAL, "eval_metric": "PRAUC", "random_seed": 42,
-        "verbose": 100, "allow_writing_files": False, "thread_count": thread_count,
-        "task_type": task_type,
-    }
-    if task_type == "GPU":
-        params["gpu_ram_part"] = .65
-    return CatBoostClassifier(**params)
+def build_model(thread_count=4, iterations=600):
+    """Use the frozen winning LightGBM configuration; no search is performed."""
+    return lgb.LGBMClassifier(**BEST_LIGHTGBM_PARAMS, n_jobs=thread_count,
+                              n_estimators=iterations)
 
 
 def build_pipeline(random_state=42):

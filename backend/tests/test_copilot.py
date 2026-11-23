@@ -72,7 +72,7 @@ def test_completed_brief_is_atomic_and_idempotent(tmp_path, monkeypatch):
 
     def provider(model, instructions, prompt, schema):
         calls.append(prompt)
-        assert model == "gemini-3.5-flash-lite"
+        assert model == "gemini-3.1-flash-lite"
         assert "transaction_id" not in prompt
         assert schema["required"] == ["summary", "observations", "checklist", "limitations"]
         assert schema["properties"]["checklist"]["items"]["properties"]["chunk_ids"][

@@ -1,37 +1,30 @@
 # Chọn chủ đề retrieval bằng quy tắc feature
 
-Phiên bản `feature-rules-v3-all-eligible` chọn tài liệu cho Case Brief từ snapshot đã scoring.
+Phiên bản `feature-rules-v4-lightgbm` chọn tài liệu cho Case Brief từ snapshot đã scoring.
 Không dùng SHAP, không train thêm model và không thay score/routing. Chủ đề là
 vấn đề cần xác minh, không phải nhãn hay loại gian lận được xác nhận.
 
 ## Hợp đồng đầu vào
 
 Scoring phát `feature_version` cùng snapshot; Cases chuyển tiếp vào evidence.
-Chỉ phiên bản `catboost-causal-account-v2` với `processing=scored` được dùng để
-kích hoạt quy tắc. Phiên bản cũ, thiếu/không biết phiên bản, unscored, thiếu
-feature hoặc không có tín hiệu phù hợp đều dùng một query `general_review`.
-Không suy ra phiên bản từ tên model. Event/brief cũ vẫn giữ nguyên snapshot.
+Snapshot `lightgbm-velocity-24-v1` với `processing=scored` dùng các quy tắc dưới đây.
+Snapshot CatBoost cũ dùng cờ tương ứng cho ba chủ đề còn lại. Snapshot chưa chấm
+điểm, schema chưa nhận diện hoặc ca không khớp quy tắc nào dùng `general_review`.
 
-## Năm nhóm và thứ tự ưu tiên
+## Ba chủ đề tự động
 
-| Ưu tiên | Topic ID | Điều kiện |
-| --- | --- | --- |
-| 1 | `amount` | `unusual_amount` hoặc `very_unusual_amount` bằng 1; đủ lịch sử |
-| 2 | `frequency` | `high_daily_activity` bằng 1, hoặc `is_rapid_succession` bằng 1 và có ít nhất một giao dịch trước |
-| 3 | `geography` | `unusual_location` hoặc `is_impossible_travel` bằng 1; đủ lịch sử |
-| 4 | `time` | `is_night` bằng 1; chỉ yêu cầu kiểm tra thời điểm, không khẳng định khác thói quen |
-| 5 | `merchant_category` | `merchant_first_use` hoặc `category_first_use` bằng 1; đủ lịch sử |
+| Topic ID | Điều kiện trên LightGBM |
+| --- | --- |
+| `amount` | `txn_count_7d ≥ 5`, `amt_ratio_to_card_mean ≥ 3` và `amt_dev_from_card_mean ≥ 100` (USD trên Sparkov) |
+| `frequency` | `txn_count_1h ≥ 5`, hoặc `txn_count_1h ≥ 3` và `0 ≤ secs_since_prev_txn ≤ 300` |
+| `geography` | `dist_from_prev_txn_km ≥ 100` và `0 ≤ secs_since_prev_txn ≤ 900` |
 
-Đủ lịch sử nghĩa là `has_history=1` và `trans_num_per_card >= 6`: snapshot đếm
-cả giao dịch hiện tại, do đó có ít nhất năm giao dịch trước. Đây là chính sách
-retrieval ban đầu, chưa được xác nhận tối ưu. Không thay công thức/ngưỡng feature
-đã train. Cờ phải là số hữu hạn bằng 1; chuỗi, boolean và giá trị thiếu không
-được coi là cờ bật. Không suy ra lịch sử cả đời từ lịch sử hệ thống quan sát.
-
-Giữ tất cả nhóm đủ điều kiện, tối đa năm theo thứ tự cố định trên. Không ép đủ
-năm. Giới hạn ba trước đây bỏ bớt nhóm ở 351/2.145 ca fraud trong tập test;
-xem [thống kê và dataset từ ML test](rag-real-test-dataset.md). Query là các mẫu
-tiếng Việt theo nhóm; không chèn token tài khoản, định danh hoặc nhãn thật.
+Chạy một query cố định bằng tiếng Việt cho mỗi chủ đề khớp và lưu đường dẫn đến
+các trường kích hoạt trong kế hoạch retrieval. Feature thiếu hoặc sai kiểu chỉ
+ảnh hưởng quy tắc cần feature đó. Khoảng thời gian `-1` biểu thị chưa có giao
+dịch trước. Hướng dẫn kiểm tra timestamp và merchant vẫn có thể được truy xuất
+qua query phù hợp. Các ngưỡng cần được đánh giá trên các ca Medium và High có
+nhãn về hướng dẫn chuyên viên cần tra.
 Query chỉ chứa yêu cầu theo chủ đề, bỏ đoạn hướng dẫn chung lặp lại của v1 để
 tránh làm loãng truy xuất. Các giới hạn về dữ kiện, bằng chứng, xác minh khách
 hàng và quyền quyết định vẫn được kiểm soát bởi system prompt và validator.
@@ -83,13 +76,13 @@ nếu chỉ đổi BM25 hoặc trọng số.
 Khi `RAG_RERANK=true`
 (mặc định), lấy tối đa 20 ứng viên mỗi query theo chủ đề, cộng một query riêng
 cho xác minh khách hàng, phân biệt tín hiệu/bằng chứng, quyền hạn và chuyển cấp.
-Vẫn tối đa năm nhóm nghiệp vụ, nhưng tổng lượt retrieval có thể là sáu. Không
+Có tối đa ba query theo chủ đề và một query quy trình chung. Không
 trộn phần quy trình chung vào mọi query như v1.
 
 Phiên bản `hybrid-bm25-vector-reciprocal-rank-v5` giữ việc bỏ quota hai chunk mỗi document:
 một file Markdown có nhiều mục hướng dẫn khác nhau, nên quota theo file có
 thể loại mất mục liên quan. Hợp nhất ứng viên theo chunk ID, sau đó dùng model
-copilot (`gemini-3.5-flash-lite`) xếp hạng listwise và chọn đúng sáu chunk. Model
+copilot (`gemini-3.1-flash-lite`) xếp hạng listwise và chọn đúng sáu chunk. Model
 nhận query có topic/evidence paths, bằng chứng giao dịch được lọc và nội dung ứng viên.
 Reranker `checklist-applicability-coverage-v7` lọc phạm vi nguồn trước khi gọi model,
 chặn cold start ở ca đã đủ lịch sử và yêu cầu chọn ID câu nguồn có thật. Hậu xử lý
@@ -103,7 +96,7 @@ Nếu lỗi provider/JSON/ID, dùng kết quả RRF hợp nhất luân phiên l�
 lấy từng vị trí từ mỗi query, bỏ chunk ID trùng, giữ
 **sáu chunk tổng cộng**. Audit ghi trạng thái dự phòng, loại lỗi (không ghi body
 provider), usage, latency và pool/selection IDs. Nếu tắt `RAG_RERANK=false`, quay
-lại năm query chủ đề tối đa, mỗi query sáu ứng viên và không gọi reranker.
+lại tối đa ba query chủ đề, mỗi query sáu ứng viên và không gọi reranker.
 Đây là chính sách chia context,
 không phải điểm similarity có thể so sánh trực tiếp giữa các query. Các nhóm có
 thể cùng dùng một chunk; không bảo đảm có chunk riêng cho mọi nhóm.

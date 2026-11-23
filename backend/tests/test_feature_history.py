@@ -3,13 +3,14 @@
 from copy import deepcopy
 from functools import partial
 
-import fraud_ml.features as features
+import fraud_ml.lightgbm_features as features
 import pytest
 from app.core.broker import consume_once
 from app.core.db import Base, Inbox, Outbox
 from app.core.events import Event
 from app.scoring import service
 from app.scoring.models import FeatureHistory, ScoringResult
+from fraud_ml.features import pseudonym
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import sessionmaker
 
@@ -228,7 +229,7 @@ def test_real_predictor_feature_contract_round_trips_through_database(tmp_path, 
     Base.metadata.create_all(engine)
     factory = sessionmaker(engine, expire_on_commit=False)
     # Hex tokens produced by the ML payload helper may start with a digit.
-    tokens = {name: "0" + features.pseudonym(name, "test") for name in [
+    tokens = {name: "0" + pseudonym(name, "test") for name in [
         "account_token", "merchant_token", "city_token",
     ]}
     try:
@@ -237,17 +238,17 @@ def test_real_predictor_feature_contract_round_trips_through_database(tmp_path, 
         with factory() as session:
             before = deepcopy(session.get(FeatureHistory, tokens["account_token"]).state)
             snapshot = session.get(ScoringResult, "tx-first").data["features"]
-            assert snapshot["has_history"] == 0
-            assert snapshot["amt_mean_card"] == 0
+            assert snapshot["secs_since_prev_txn"] == -1
+            assert snapshot["amt_dev_from_card_mean"] == 0
         consume_once(factory, event_for("tx-second", second_time, amt=200, **tokens),
                      service.handler(model))
         with factory() as session:
             row = session.get(FeatureHistory, tokens["account_token"])
             snapshot = session.get(ScoringResult, "tx-second").data["features"]
-            assert snapshot["has_history"] == 1
-            assert snapshot["amt_mean_card"] == 100
-            assert snapshot["merchant_first_use"] == 0
-            assert row.state["count"] == 2 and row.state["amount"]["mean"] == 150
+            assert snapshot["secs_since_prev_txn"] >= 0
+            assert snapshot["amt_dev_from_card_mean"] == 100
+            assert snapshot["amt_ratio_to_card_mean"] == 2
+            assert row.state["count"] == 2 and row.state["lgbm_amount_sum"] == 300
             assert before["count"] == 1 and row.version == 2
             assert row.state["last_id"] == "tx-second"
             assert set(snapshot) == set(features.FEATURES)
