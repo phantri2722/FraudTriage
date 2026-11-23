@@ -3,8 +3,6 @@
 import math
 from typing import Any
 
-from app.copilot.topics import SUPPORTED_FEATURE_VERSION
-
 
 def _flag(value: Any) -> int | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -14,9 +12,9 @@ def _flag(value: Any) -> int | None:
 
 def first_use_instruction(evidence):
     """Explain supported flags before generation, without changing the evidence."""
-    if evidence.get("feature_version") != SUPPORTED_FEATURE_VERSION:
-        return ""
     features = evidence.get("features") or {}
+    if not any(name in features for name in ("category_first_use", "merchant_first_use")):
+        return ""
     rules = ["category_switch chỉ biểu thị đổi danh mục so với giao dịch trước; "
              "category_switch khác category_first_use. Không suy từ merchant mới sang danh mục mới."]
     for name, subject in [("category_first_use", "Danh mục"),

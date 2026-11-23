@@ -4,22 +4,18 @@ import math
 from itertools import zip_longest
 from typing import Any
 
-TOPIC_VERSION = "feature-rules-v3-all-eligible"
-SUPPORTED_FEATURE_VERSION = "catboost-causal-account-v2"
-MAX_TOPICS = 5
+TOPIC_VERSION = "feature-rules-v4-lightgbm"
+SUPPORTED_FEATURE_VERSION = "lightgbm-velocity-24-v1"
+MAX_TOPICS = 3
 MIN_HISTORY = 5
 MAX_CHUNKS = 6
 QUERIES = {
     "amount": "Đối chiếu số tiền giao dịch với thống kê lịch sử và chứng từ; "
               "kiểm tra chênh lệch, không suy ra thu nhập hoặc gian lận.",
-    "frequency": "Đối soát giao dịch liên tiếp và số giao dịch trong ngày; "
-                 "phân biệt retry, ghi nhận trùng và các giao dịch riêng biệt.",
+    "frequency": "Dựng lại chuỗi giao dịch trong thời gian ngắn, đối chiếu timestamp và "
+                 "mã tham chiếu để phân biệt retry, ghi nhận trùng và giao dịch riêng biệt.",
     "geography": "Xác minh khoảng cách merchant, vị trí và thứ tự giao dịch; "
                  "kiểm tra giới hạn tọa độ và thời gian, không suy ra vị trí khách hàng.",
-    "time": "Kiểm tra thời điểm giao dịch ban đêm, múi giờ nguồn và "
-            "lịch sử được quan sát; không tự suy ra thói quen khách hàng.",
-    "merchant_category": "Đối chiếu merchant hoặc danh mục chưa xuất hiện trong lịch sử "
-                         "được quan sát; xác minh chứng từ, không suy ra phương thức xác thực.",
     "general_review": "Kiểm tra đầu vào giao dịch cần review và thông tin cần bổ sung; "
                       "thiếu lịch sử không chứng minh giao dịch hợp lệ hoặc gian lận.",
 }
@@ -31,39 +27,36 @@ def _number(value: Any) -> float | None:
     return float(value) if math.isfinite(value) else None
 
 
-def topic_plan(evidence: dict[str, Any]) -> dict[str, Any]:
-    """Fixed priority: amount, frequency, geography, time, merchant/category.
+def _lightgbm_matches(features):
+    count_week = _number(features.get("txn_count_7d"))
+    ratio = _number(features.get("amt_ratio_to_card_mean"))
+    difference = _number(features.get("amt_dev_from_card_mean"))
+    if count_week is not None and count_week.is_integer() and count_week >= MIN_HISTORY:
+        if ratio is not None and ratio >= 3 and difference is not None and difference >= 100:
+            yield "amount", ["txn_count_7d", "amt_ratio_to_card_mean", "amt_dev_from_card_mean"]
 
-    Five previous transactions is a conservative initial retrieval policy, not
-    a trained threshold. Missing/unknown versions use general review only.
-    """
+    count_hour = _number(features.get("txn_count_1h"))
+    elapsed = _number(features.get("secs_since_prev_txn"))
+    if count_hour is not None and count_hour.is_integer():
+        if count_hour >= 5:
+            yield "frequency", ["txn_count_1h"]
+        elif count_hour >= 3 and elapsed is not None and 0 <= elapsed <= 300:
+            yield "frequency", ["txn_count_1h", "secs_since_prev_txn"]
+
+    distance = _number(features.get("dist_from_prev_txn_km"))
+    if distance is not None and distance >= 100 and elapsed is not None and 0 <= elapsed <= 900:
+        yield "geography", ["dist_from_prev_txn_km", "secs_since_prev_txn"]
+
+
+def topic_plan(evidence: dict[str, Any]) -> dict[str, Any]:
+    """Retrieve for every matching topic and record the supporting fields."""
     features = evidence.get("features")
     features = features if isinstance(features, dict) else {}
     version = evidence.get("feature_version")
     compatible = version == SUPPORTED_FEATURE_VERSION and evidence.get("processing") == "scored"
-    count = _number(features.get("trans_num_per_card"))
-    has_history = _number(features.get("has_history")) == 1
-    enough = has_history and count is not None and count >= MIN_HISTORY + 1
-    candidates = []
-
-    def add(topic: str, names: list[str], history: bool = False) -> None:
-        matched = [name for name in names if _number(features.get(name)) == 1]
-        if compatible and matched and (not history or enough):
-            paths = [f"features.{name}" for name in matched]
-            if history:
-                paths += ["features.has_history", "features.trans_num_per_card"]
-            candidates.append({"topic": topic, "evidence_paths": paths})
-
-    add("amount", ["unusual_amount", "very_unusual_amount"], history=True)
-    # A within-day count does not require a mature long-term spending baseline.
-    frequency = ["high_daily_activity"]
-    if has_history and count is not None and count >= 2:
-        frequency.append("is_rapid_succession")
-    add("frequency", frequency)
-    add("geography", ["unusual_location", "is_impossible_travel"], history=True)
-    add("time", ["is_night"])
-    add("merchant_category", ["merchant_first_use", "category_first_use"], history=True)
-    selected = candidates[:MAX_TOPICS]
+    matches = list(_lightgbm_matches(features)) if compatible else []
+    selected = [{"topic": topic, "evidence_paths": [f"features.{name}" for name in names]}
+                for topic, names in matches]
     fallback = None
     if not selected:
         fallback = "no_trigger" if compatible else "unsupported_or_missing_feature_version"
@@ -72,7 +65,7 @@ def topic_plan(evidence: dict[str, Any]) -> dict[str, Any]:
         item["query"] = QUERIES[item["topic"]]
     return {"version": TOPIC_VERSION, "feature_version": version,
             "min_history": MIN_HISTORY, "max_topics": MAX_TOPICS,
-            "eligible_topics": [item["topic"] for item in candidates],
+            "eligible_topics": [topic for topic, _ in matches],
             "fallback_reason": fallback, "queries": selected}
 
 

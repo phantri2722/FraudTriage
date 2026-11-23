@@ -6,15 +6,8 @@ import numpy as np
 import pandas as pd
 from threadpoolctl import threadpool_limits
 
-from fraud_ml.features import (
-    FEATURE_VERSION,
-    FEATURES,
-    LEGACY_FEATURES,
-    LEGACY_VERSION,
-    features,
-    online_features,
-    prepare_features,
-)
+from fraud_ml import lightgbm_features
+from fraud_ml.features import LEGACY_FEATURES, LEGACY_VERSION, prepare_features
 
 
 class Predictor:
@@ -26,21 +19,23 @@ class Predictor:
             if expected != actual:
                 raise ValueError("Model artifact checksum mismatch")
         self.artifact = joblib.load(path)
-        if self.artifact["feature_version"] not in {FEATURE_VERSION, LEGACY_VERSION}:
+        if self.artifact["feature_version"] not in {lightgbm_features.FEATURE_VERSION, LEGACY_VERSION}:
             raise ValueError("Incompatible feature version")
-        self.supports_history = self.artifact["feature_version"] == FEATURE_VERSION
+        self.supports_history = self.artifact["feature_version"] == lightgbm_features.FEATURE_VERSION
         self.feature_version = self.artifact["feature_version"]
         self.version = self.artifact["model_version"]
         self.routing_version = self.artifact["routing_version"]
         self.thresholds = self.artifact["thresholds"]
 
     def transform(self, rows: pd.DataFrame) -> pd.DataFrame:
-        return features(rows) if self.supports_history else prepare_features(rows)
+        return lightgbm_features.prepare(rows) if self.supports_history else prepare_features(rows)
 
     def predict(self, transaction: dict, history: dict | None = None) -> tuple[float, dict]:
         if self.supports_history:
-            snapshot = online_features(transaction, history)
-            frame = pd.DataFrame([snapshot], columns=FEATURES)
+            snapshot = lightgbm_features.online(transaction, history)
+            frame = pd.DataFrame([snapshot], columns=lightgbm_features.FEATURES)
+            for name in lightgbm_features.CATEGORICAL:
+                frame[name] = frame[name].astype("category")
         else:
             frame = prepare_features(pd.DataFrame([transaction]))
         with threadpool_limits(limits=1):

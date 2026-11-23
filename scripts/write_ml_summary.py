@@ -15,9 +15,9 @@ def render_current(report):
              f"History policy: `{report['history_policy']}`. Each split starts with empty account "
              "history and replays shared online features before updating history. Context fallback "
              "uses shared defaults; no global statistics. Transaction IDs order ties and are not features.",
-             "", "Validation controls early stopping (50 rounds) and the q95/q99 routing thresholds. "
-             "The amount rule uses train amount quantiles and trains no additional model. "
-             "Existing production floors and champion comparisons still apply.", "",
+             "", "Model parameters are fixed to the selected LightGBM configuration. Validation sets "
+             "the total review capacity to about 4% and the High capacity to about 0.5%; thresholds "
+             "are frozen before test scoring.", "",
              f"Thresholds (medium, high): `{report['thresholds']}`.", "",
              "| Split | Rows | Fraud | Start | End |", "| --- | ---: | ---: | --- | --- |"]
     for name, split in report["splits"].items():
@@ -25,11 +25,9 @@ def render_current(report):
                      f"{split['start']} | {split['end']} |")
     lines += ["", "| Evaluation | PR-AUC (trapezoidal) | AP | Precision | Recall | F1 | Recall@Top1% | FP@Top1% | Review % |",
               "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
-    results = [("CatBoost validation", report["validation"])]
+    results = [("LightGBM validation", report["validation"])]
     if "test" in report:
-        results.append(("CatBoost test", report["test"]))
-    if "rule_amount_baseline" in report:
-        results.append(("Amount rule test", report["rule_amount_baseline"]["test"]))
+        results.append(("LightGBM test", report["test"]))
     for name, result in results:
         pr_auc = f"{result['pr_auc']:.4f}" if "pr_auc" in result else "—"
         ap = result.get("average_precision", result.get("pr_auc_average_precision"))

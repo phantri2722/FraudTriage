@@ -123,18 +123,18 @@ def test_service_passes_case_facts_and_structured_needs_without_outcome_labels(m
 
 
 @pytest.mark.parametrize("features,expected", [
-    ({"has_history": 0, "trans_num_per_card": 1}, "none"),
-    ({"has_history": 1, "trans_num_per_card": 3}, "limited"),
-    ({"has_history": 1, "trans_num_per_card": 6}, "established"),
-    ({"has_history": 1, "trans_num_per_card": 600}, "established"),
-    ({"has_history": True, "trans_num_per_card": 6}, "unknown"),
-    ({"has_history": 0, "trans_num_per_card": 10}, "unknown"),
-    ({"has_history": 1, "trans_num_per_card": float("nan")}, "unknown"),
+    ({"txn_count_7d": 0, "secs_since_prev_txn": -1}, "none"),
+    ({"txn_count_7d": 3, "secs_since_prev_txn": 600}, "unknown"),
+    ({"txn_count_7d": 5, "secs_since_prev_txn": 200}, "established"),
+    ({"txn_count_7d": 600, "secs_since_prev_txn": 200}, "established"),
+    ({"txn_count_7d": True, "secs_since_prev_txn": -1}, "unknown"),
+    ({"txn_count_7d": 0, "secs_since_prev_txn": 700000}, "unknown"),
+    ({"txn_count_7d": float("nan"), "secs_since_prev_txn": -1}, "unknown"),
     ({}, "unknown"),
 ])
 def test_history_state_does_not_treat_missing_or_invalid_values_as_cold_start(features, expected):
     evidence = {"features": features, "processing": "scored",
-                "feature_version": "catboost-causal-account-v2"}
+                "feature_version": "lightgbm-velocity-24-v1"}
     assert reranker.history_state(evidence) == expected
     evidence["feature_version"] = "unsupported"
     assert reranker.history_state(evidence) == "unknown"

@@ -30,7 +30,9 @@ def metrics(labels, scores, medium, high):
     confusion = confusion_matrix(labels, predicted, labels=[0, 1])
     low = int((scores < medium).sum())
     middle = int(((scores >= medium) & (scores < high)).sum())
-    high_count = int((scores >= high).sum())
+    high_mask = scores >= high
+    high_count = int(high_mask.sum())
+    high_frauds = int(labels[high_mask].sum())
     review = middle + high_count
     frauds, false_positives = int(labels.sum()), int(confusion[0, 1])
     prevalence = frauds / len(labels)
@@ -46,7 +48,11 @@ def metrics(labels, scores, medium, high):
         "routing": {
             "low": low, "medium": middle, "high": high_count,
             "low_rate": low / len(labels), "medium_rate": middle / len(labels),
-            "high_rate": high_count / len(labels), "review_count": review,
+            "high_rate": high_count / len(labels),
+            "high_frauds_found": high_frauds,
+            "high_precision": high_frauds / high_count if high_count else 0.,
+            "high_recall": high_frauds / frauds if frauds else 0.,
+            "review_count": review,
             "review_rate": review / len(labels), "review_precision": float(precision),
             "review_recall": float(recall),
             "precision_lift_over_prevalence": float(precision) / prevalence if prevalence else 0.,

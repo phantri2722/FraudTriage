@@ -3,8 +3,8 @@
 import hashlib
 
 import pytest
-from fraud_ml.features import CATEGORICAL
-from fraud_ml.pipeline import build_model
+from fraud_ml.lightgbm_features import CATEGORICAL
+from fraud_ml.pipeline import BEST_LIGHTGBM_PARAMS, build_model
 from fraud_ml.predictor import Predictor
 
 from ml.train import arguments
@@ -14,7 +14,7 @@ def test_training_defaults_to_full_data_cpu(monkeypatch):
     monkeypatch.setattr("sys.argv", ["train.py"])
     args = arguments()
     assert args.train_rows is None and args.test_rows is None
-    assert (args.task_type, args.threads, args.iterations) == ("CPU", 4, 600)
+    assert (args.threads, args.iterations) == (4, 600)
 
 
 def test_checksum_is_verified_before_deserialization(tmp_path):
@@ -29,16 +29,16 @@ def test_checksum_is_verified_before_deserialization(tmp_path):
 
 def test_single_model_uses_context_categories_and_fixed_defaults():
     params = build_model().get_params()
-    assert params["cat_features"] == CATEGORICAL
-    assert params["iterations"] == 600 and params["depth"] == 10
-    assert params["allow_writing_files"] is False
-    assert params["task_type"] == "CPU" and params["thread_count"] == 4
+    assert CATEGORICAL == ["category", "gender", "state"]
+    assert params["n_estimators"] == 600 and params["n_jobs"] == 4
+    for name, value in BEST_LIGHTGBM_PARAMS.items():
+        assert params[name] == value
 
 
-def test_gpu_and_smoke_iterations_are_explicit_overrides(monkeypatch):
-    monkeypatch.setattr("sys.argv", ["train.py", "--task-type", "GPU", "--threads", "2",
+def test_smoke_iterations_are_explicit_overrides(monkeypatch):
+    monkeypatch.setattr("sys.argv", ["train.py", "--threads", "2",
                                      "--iterations", "3", "--train-rows", "100"])
     args = arguments()
-    params = build_model(args.task_type, args.threads, args.iterations).get_params()
-    assert params["task_type"] == "GPU" and params["iterations"] == 3
-    assert params["thread_count"] == 2 and args.train_rows == 100
+    params = build_model(args.threads, args.iterations).get_params()
+    assert params["n_estimators"] == 3
+    assert params["n_jobs"] == 2 and args.train_rows == 100

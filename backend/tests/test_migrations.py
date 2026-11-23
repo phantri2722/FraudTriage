@@ -154,7 +154,7 @@ def test_failed_upgrade_rolls_back_schema_and_version(engine):
 
 @pytest.mark.skipif(not POSTGRES_URL, reason="Requires PostgreSQL schema permissions")
 def test_services_exchange_events_and_cannot_write_other_schemas(engine, monkeypatch):
-    import fraud_ml.features as features
+    import fraud_ml.lightgbm_features as features
     from app.cases.service import event_handler as case_handler
     from app.copilot import service as copilot
     from app.core.broker import consume_once
@@ -259,7 +259,7 @@ def test_concurrent_account_scoring_serializes_first_and_existing_rows(engine, m
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
 
-    import fraud_ml.features as features
+    import fraud_ml.lightgbm_features as features
     from app.core.broker import consume_once
     from app.scoring.service import handler
     from sqlalchemy.orm import sessionmaker

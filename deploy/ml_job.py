@@ -6,6 +6,7 @@ import os
 import subprocess
 from pathlib import Path
 
+from ml.evaluate import file_sha256
 from ml.gate import compare, initial
 
 
@@ -29,7 +30,7 @@ def main() -> None:
             "--test-csv", str(data / "fraudTest.csv"),
             "--artifact", str(output / "model.joblib"),
             "--report", str(output / "ml_metrics.json"), "--skip-test-report",
-            "--task-type", "CPU", "--threads", "4",
+            "--threads", "4",
         ], check=True)
     evaluation = output / "candidate_evaluation.json"
     subprocess.run(["python", "ml/evaluate.py", "--artifact", str(output / "model.joblib"),
@@ -45,11 +46,13 @@ def main() -> None:
         if len(old_release) != 40 or any(c not in "0123456789abcdef" for c in old_release):
             raise ValueError("Invalid champion release ID")
         old_artifact = root / "runs" / old_release / "model.joblib"
-        baseline_file = output / "baseline_evaluation.json"
-        subprocess.run(["python", "ml/evaluate.py", "--artifact", str(old_artifact),
-                        "--csv", str(data / "fraudTest.csv"), "--output", str(baseline_file)],
-                       check=True)
+        baseline_file = old_artifact.with_name("candidate_evaluation.json")
         baseline = json.loads(baseline_file.read_text(encoding="utf-8"))
+        if (baseline["evaluation_dataset_sha256"] != candidate["evaluation_dataset_sha256"]
+                or baseline["artifact_sha256"] != file_sha256(old_artifact)):
+            raise ValueError("Saved champion evaluation does not match the test CSV and artifact")
+        (output / "baseline_evaluation.json").write_text(
+            json.dumps(baseline, indent=2) + "\n", encoding="utf-8")
         result = compare(candidate, baseline, max_review_rate=max_review_rate)
         result["baseline_release_id"] = old_release
     else:

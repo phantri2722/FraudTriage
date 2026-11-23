@@ -11,6 +11,7 @@ import json
 import math
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from datetime import UTC, datetime
 from importlib.metadata import version
@@ -391,6 +392,7 @@ def main():
     parser.add_argument("--skip-judge", action="store_true")
     parser.add_argument("--dataset", type=Path, default=ROOT / "evaluation/datasets/real_test_31.json")
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--generation-workers", type=int, choices=range(1, 5), default=1)
     parser.add_argument("--judge-workers", type=int, choices=range(1, 9), default=4)
     parser.add_argument("--output", type=Path, default=ROOT / "reports/rag_current_evaluation.json")
     args = parser.parse_args()
@@ -496,22 +498,23 @@ def main():
         if len(database_chunks) != len(corpus):
             raise ValueError("Index does not match playbook chunk count")
     existing = {row["case_id"]: row for row in report["cases"]}
+    pending = []
     for case in items:
         row = existing.get(case["case_id"])
         if row and ("brief" in row or (args.retrieval_only and "retrieval_plan" in row)):
             continue
-        if row is None:
-            row = dict(case)
-            report["cases"].append(row)
+        pending.append((case, dict(row or case)))
+
+    def evaluate_case(item):
+        case, row = item
         if row.get("generation_error"):
             row.setdefault("previous_generation_failures", []).append(row["generation_error"])
         if args.retrieval_only:
             with factory() as session:
                 _, documents, plan = retrieve_context(session, case["evidence"])
             row.update(retrieved_documents=documents, retrieval_plan=plan)
-            save(report, args.output)
             print(f"retrieved {case['case_id']}: {len(documents)} chunks", flush=True)
-            continue
+            return row
         try:
             event = Event(event_type="brief.requested", transaction_id=case["case_id"],
                           correlation_id="rag-evaluation", payload={"evidence": case["evidence"]})
@@ -546,7 +549,27 @@ def main():
                 row["retrieved_documents"] = documents
             except Exception as retrieval_exc:
                 row["retrieval_error"] = type(retrieval_exc).__name__
-        save(report, args.output)
+        return row
+
+    # In-memory SQLite is used by frozen modes and must stay on the caller thread.
+    if args.generation_workers > 1 and engine.dialect.name == "sqlite":
+        parser.error("Parallel generation requires the PostgreSQL evaluation database")
+
+    def persist(completed):
+        for row in completed:
+            prior = existing.get(row["case_id"])
+            if prior is None:
+                report["cases"].append(row)
+            else:
+                prior.clear()
+                prior.update(row)
+            save(report, args.output)
+
+    if args.generation_workers == 1:
+        persist(map(evaluate_case, pending))
+    else:
+        with ThreadPoolExecutor(max_workers=args.generation_workers) as pool:
+            persist(pool.map(evaluate_case, pending))
     if not args.retrieval_only and not args.skip_judge:
         asyncio.run(judge_rows(report, args.output, args.judge_workers))
     report["finished_at"] = datetime.now(UTC).isoformat()

@@ -1,5 +1,7 @@
 # FraudTriage
 
+Báo cáo ứng dụng: [nguồn LaTeX và hướng dẫn](docs/report/README.md), [bản PDF](output/pdf/fraudtriage-report.pdf).
+
 Monitoring sau deploy: xem [hướng dẫn feedback, duyệt kết luận và dashboard chất lượng](docs/monitoring.md).
 
 Hệ thống điều tra giao dịch mô phỏng, theo [kiến trúc nhóm](docs/architecture.md):
@@ -85,14 +87,13 @@ Mật khẩu lưu salted PBKDF2; cookie HttpOnly tám giờ có CSRF/origin chec
 rồi chạy docker compose run --rm setup để thu hồi phiên cũ và cập nhật account.
 API keys dành cho automation.
 
-Thay đổi mã nguồn chuyển sang một CatBoost với 59 đặc trưng nhân quả, chia toàn bộ
-nguồn train theo thời gian 80/20 train/validation và đánh giá trên toàn bộ test.
-Đặc trưng lịch sử chỉ dùng giao dịch trước đó; ngưỡng chọn trên validation,
-artifact có checksum. `has_history` thay đặc trưng `zip` của model công khai;
-API không cần mã bưu chính. Bản causal full-data đã đo AP 0,9365 và Recall@Top1%
-0,9702 trên 555.719 dòng test; xem [đánh giá ML](docs/ml-evaluation.md).
-Thay đổi chưa được push/deploy. Các bảng lịch sử giữ nguyên số đo
-lịch sử theo protocol/artifact được ghi trong tài liệu đó.
+Pipeline ML dùng LightGBM 24 đặc trưng nhân quả với cấu hình đã chọn cố định;
+huấn luyện thường không chạy Optuna. Nguồn train chia theo thời gian 80/20;
+đặc trưng lịch sử chỉ dùng giao dịch trước. Validation đặt High khoảng 0,5% và
+tổng Medium+High khoảng 4%, ngưỡng được đóng băng trước khi chấm test. Trên
+benchmark Sparkov đã biết: PR-AUC 0,9673; Recall@Top1% 98,41%; quota review 4%
+bỏ sót 11 fraud. Xem [đánh giá ML](docs/ml-evaluation.md). Thay đổi chưa được
+push/deploy; cần đánh giá trên dữ liệu thời gian mới trước khi triển khai.
 Vertex AI dùng `gemini-3.5-flash-lite` để soạn Brief và `gemini-embedding-2` 768 chiều để tìm playbook;
 playbook ở knowledge/playbook/. Brief giữ snapshot/prompt/citations/versions.
 Copilot giữ các nhóm đủ điều kiện theo quy tắc feature (tối đa năm), truy xuất theo từng nhóm và

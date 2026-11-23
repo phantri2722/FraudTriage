@@ -139,10 +139,10 @@ Hàng đợi scoring không xếp ưu tiên theo mức High trước khi có sco
 
 Mỗi scoring worker nạp artifact tin cậy khi khởi động, kiểm tra phiên bản đặc trưng và cấu hình ngưỡng rồi nhận công việc từ broker. Worker dùng package fraud_ml chung cho biến đổi đặc trưng và inference. Kết quả gồm score, mức Low/Medium/High, feature snapshot, phiên bản model, phiên bản ngưỡng và thời gian xử lý. Những metadata này phải đi theo kết quả để việc thay model không làm mất khả năng giải thích lần chấm điểm cũ.
 
-Thay đổi code dùng một CatBoost với 59 đặc trưng nhân quả. Training dùng toàn bộ
-nguồn train, chia theo thời gian 80/20 train/validation, và toàn bộ test để báo cáo;
-ngưỡng chọn trên validation. Đây không phải xác nhận triển khai hay kết quả đo mới;
-các bảng đánh giá cũ giữ nguyên phạm vi protocol/artifact của lần đo đó.
+Pipeline ML dùng LightGBM 24 đặc trưng nhân quả và cấu hình cố định đã chọn.
+Training dùng toàn bộ nguồn train, chia theo thời gian 80/20; validation đặt tổng
+Medium+High khoảng 4% và High khoảng 0,5%. Đây không phải xác nhận triển khai;
+đánh giá trên dữ liệu thời gian mới vẫn cần thiết.
 Context bắt buộc được ghi trong [hợp đồng](../contracts/README.md#required-transaction-context).
 Scoring sở hữu lịch sử bền vững theo account pseudonym, chỉ dùng giao dịch đứng
 trước khóa `(trans_date_trans_time, transaction_id)` hiện tại. So thời gian trước,

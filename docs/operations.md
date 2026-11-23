@@ -45,10 +45,10 @@ Dashboard tạo account giả mới cho mỗi lượt gửi, dùng chung account
 tăng thời gian từng giao dịch; gửi lại form không đụng lịch sử lượt trước.
 Smoke/fault check dùng account giả riêng để các lần chạy không xung đột thời gian.
 
-Code ML mới dùng một CatBoost, 59 đặc trưng nhân quả, toàn bộ nguồn train chia
-80/20 theo thời gian và toàn bộ test. Cần artifact/checksum tương thích khi chạy
-code mới; artifact ba đặc trưng cũ không thay thế được. Đây là hướng dẫn cho thay
-đổi mã nguồn, không xác nhận stack đang chạy đã được nâng cấp hoặc có số đo mới.
+Code ML dùng LightGBM 24 đặc trưng nhân quả với cấu hình cố định, không chạy Optuna
+trong lệnh train chính. Validation đặt tổng Medium+High khoảng 4% và High khoảng
+0,5%. Cần artifact/checksum tương thích khi chạy code mới. Đây là hướng dẫn cho
+mã nguồn; môi trường đang chạy cần được nâng cấp riêng.
 
 OpenAI lỗi không cản API/scoring; chỉ copilot đợi indexer. Dashboard đăng nhập
 analyst/lead, mật khẩu từ .env. Đổi mật khẩu rồi chạy docker compose run --rm setup;

@@ -1,7 +1,6 @@
 """Listwise selection from retrieved candidates; never creates new citations."""
 
 import json
-import math
 import re
 import time
 
@@ -61,6 +60,9 @@ EVIDENCE_FEATURES = (
     "distance_std_card", "distance_zscore", "unusual_location", "km_per_hour",
     "is_impossible_travel", "hour", "is_night", "user_night_rate", "night_anomaly",
     "merchant_first_use", "category_first_use", "category_switch", "city_first_use",
+    "amt_dev_from_card_mean", "amt_ratio_to_card_mean", "txn_count_1h", "txn_count_24h",
+    "txn_count_7d", "amt_sum_1h", "amt_sum_24h", "secs_since_prev_txn",
+    "dist_from_prev_txn_km", "distinct_merchants_24h",
 )
 
 
@@ -82,14 +84,15 @@ def history_state(evidence):
             or evidence.get("processing") != "scored"):
         return "unknown"
     features = evidence.get("features") or {}
-    has_history, count = features.get("has_history"), features.get("trans_num_per_card")
-    if (type(has_history) not in (int, float) or type(count) not in (int, float)
-            or not math.isfinite(has_history) or not math.isfinite(count)):
-        return "unknown"
-    if has_history == 0 and count == 1:
+    recent_count = features.get("txn_count_7d")
+    elapsed = features.get("secs_since_prev_txn")
+    if (type(recent_count) in (int, float) and recent_count >= MIN_HISTORY
+            and float(recent_count).is_integer()):
+        return "established"
+    if (type(elapsed) in (int, float) and elapsed == -1
+            and type(recent_count) in (int, float) and recent_count == 0):
         return "none"
-    if has_history == 1 and count >= 2:
-        return "established" if count >= MIN_HISTORY + 1 else "limited"
+    # A low recent count may still coexist with a long prior history.
     return "unknown"
 
 

@@ -9,9 +9,16 @@ import joblib
 import numpy as np
 import pandas as pd
 import pytest
-from fraud_ml.features import FEATURE_VERSION, FEATURES, LEGACY_FEATURES, LEGACY_VERSION
+from fraud_ml.features import LEGACY_FEATURES, LEGACY_VERSION
+from fraud_ml.lightgbm_features import (
+    FEATURE_VERSION as LIGHTGBM_FEATURE_VERSION,
+)
+from fraud_ml.lightgbm_features import (
+    FEATURES as LIGHTGBM_FEATURES,
+)
 from fraud_ml.metrics import metrics
 from fraud_ml.predictor import Predictor
+from fraud_ml.thresholds import quota_threshold
 
 from deploy import ml_job
 from ml import evaluate, train
@@ -37,36 +44,28 @@ def training_args(tmp_path):
     rows.to_csv(source, index=False)
     csv_rows(10, "2020-06-01", "test").to_csv(test, index=False)
     return Namespace(train_csv=str(source), test_csv=str(test), train_rows=None, test_rows=None,
-                     task_type="CPU", threads=1, iterations=2, skip_test_report=False,
+                     threads=1, iterations=2, skip_test_report=False,
                      artifact=str(tmp_path / "model.joblib"), report=str(tmp_path / "report.json"))
 
 
-def test_training_validation_thresholds_and_artifact(training_args, monkeypatch):
-    calls, original = [], train.features
-
-    def record(rows):
-        frame = original(rows)
-        assert frame.has_history.iloc[0] == 0
-        calls.append(len(rows))
-        return frame
-
-    monkeypatch.setattr(train, "features", record)
+def test_training_validation_thresholds_and_artifact(training_args):
     report = train.train(training_args)
-    assert report["model"] == "catboost"
+    assert report["model"] == "lightgbm"
     assert not {"models", "candidates", "selected_model"} & report.keys()
-    assert calls == [31, 9, 10]
     assert report["splits"]["train"]["end"] < report["splits"]["validation"]["start"]
     predictor = Predictor(training_args.artifact, verify_checksum=True)
-    validation = train.load_rows(training_args.train_csv, None).iloc[31:]
-    scores = predictor.artifact["pipeline"].predict_proba(predictor.transform(validation),
-                                                         thread_count=1)[:, 1]
-    np.testing.assert_allclose(report["thresholds"], np.quantile(scores, [.95, .99]))
+    source = pd.read_csv(training_args.train_csv, parse_dates=["trans_date_trans_time", "dob"])
+    validation_start = pd.Timestamp(report["splits"]["validation"]["start"])
+    validation = source[source.trans_date_trans_time >= validation_start]
+    scores = predictor.artifact["pipeline"].predict_proba(predictor.transform(validation))[:, 1]
+    np.testing.assert_allclose(report["thresholds"],
+                               [quota_threshold(scores, .04), quota_threshold(scores, .005)])
     assert predictor.thresholds == report["thresholds"]
-    assert predictor.artifact["predict_kwargs"] == {"thread_count": 1}
-    assert report["test"]["rows"] == report["rule_amount_baseline"]["test"]["rows"] == 10
+    assert predictor.artifact["predict_kwargs"] == {}
+    assert report["test"]["rows"] == 10
     assert train.metrics is metrics
     section = render_current(report)
-    assert "CatBoost test" in section and "Amount rule test" in section
+    assert "LightGBM test" in section
     assert "PR-AUC (trapezoidal) | AP" in section
     assert "pr_auc" in report["test"] and "average_precision" in report["test"]
     assert "Trapezoidal" in report["metric_definitions"]["pr_auc"]
@@ -87,7 +86,7 @@ def test_training_rejects_leakage_before_features(training_args, monkeypatch, fa
     def unexpected(_):
         pytest.fail("Feature construction must follow leakage and class validation")
 
-    monkeypatch.setattr(train, "features", unexpected)
+    monkeypatch.setattr(train, "prepare", unexpected)
     with pytest.raises(ValueError, match={"time": "precede", "ids": "overlap",
                                          "labels": "both classes"}[failure]):
         train.train(training_args)
@@ -95,13 +94,13 @@ def test_training_rejects_leakage_before_features(training_args, monkeypatch, fa
 
 def test_skip_test_does_not_build_test_features(training_args, monkeypatch):
     training_args.skip_test_report = True
-    original = train.features
+    original = train.prepare
 
     def source_only(rows):
         assert rows.trans_num.str.startswith("source-").all()
         return original(rows)
 
-    monkeypatch.setattr(train, "features", source_only)
+    monkeypatch.setattr(train, "prepare", source_only)
     report = train.train(training_args)
     assert "test" not in report and "rule_amount_baseline" not in report
     assert report["splits"]["test"]["rows"] == 10
@@ -119,7 +118,7 @@ class ContractModel:
 
 
 @pytest.mark.parametrize("version,columns", [(LEGACY_VERSION, LEGACY_FEATURES),
-                                           (FEATURE_VERSION, FEATURES)])
+                                           (LIGHTGBM_FEATURE_VERSION, LIGHTGBM_FEATURES)])
 def test_evaluation_transform_and_full_csv(training_args, monkeypatch, version, columns):
     artifact = {"pipeline": ContractModel(columns), "feature_version": version,
                 "model_version": "contract-test", "routing_version": "frozen-routing",
@@ -173,6 +172,14 @@ def test_cloud_job_evaluates_versions_on_same_full_csv_and_keeps_gate(
     monkeypatch.setenv("RELEASE_ID", release)
     monkeypatch.setenv("ML_MAX_REVIEW_RATE", ".05")
     monkeypatch.setattr(ml_job, "Path", lambda value: tmp_path if value == "/mnt/ml" else Path(value))
+    baseline_dir = tmp_path / "runs" / champion
+    baseline_dir.mkdir(parents=True)
+    baseline_artifact = baseline_dir / "model.joblib"
+    baseline_artifact.write_bytes(b"champion")
+    (baseline_dir / "candidate_evaluation.json").write_text(json.dumps({
+        "artifact": str(baseline_artifact), "evaluation_dataset_sha256": "same-test",
+        "artifact_sha256": hashlib.sha256(b"champion").hexdigest(),
+    }))
     calls = []
 
     def run(command, check):
@@ -181,7 +188,8 @@ def test_cloud_job_evaluates_versions_on_same_full_csv_and_keeps_gate(
         if command[1] == "ml/evaluate.py":
             output = Path(command[command.index("--output") + 1])
             output.parent.mkdir(parents=True, exist_ok=True)
-            output.write_text(json.dumps({"artifact": command[command.index("--artifact") + 1]}))
+            output.write_text(json.dumps({"artifact": command[command.index("--artifact") + 1],
+                                          "evaluation_dataset_sha256": "same-test"}))
 
     def compare(candidate, baseline, *, max_review_rate):
         assert release in candidate["artifact"] and champion in baseline["artifact"]
@@ -191,11 +199,9 @@ def test_cloud_job_evaluates_versions_on_same_full_csv_and_keeps_gate(
     monkeypatch.setattr(ml_job.subprocess, "run", run)
     monkeypatch.setattr(ml_job, "compare", compare)
     ml_job.main()
-    training, candidate, baseline = calls
-    assert training[training.index("--task-type") + 1] == "CPU"
+    training, candidate = calls
     assert training[training.index("--threads") + 1] == "4"
     assert "--train-rows" not in training and "--test-rows" not in training
-    assert candidate[candidate.index("--csv") + 1] == baseline[baseline.index("--csv") + 1]
     assert candidate[candidate.index("--csv") + 1] == str(data / "fraudTest.csv")
     gate = json.loads((tmp_path / "runs" / release / "gate.json").read_text())
     assert gate["passed"] and gate["baseline_release_id"] == champion
