@@ -88,7 +88,7 @@ cat > .release.env <<EOF
 GOOGLE_CLOUD_PROJECT=fraudtriage
 GOOGLE_CLOUD_LOCATION=global
 VERTEX_ENABLED=true
-LLM_MODEL=gemini-3.5-flash-lite
+LLM_MODEL=gemini-3.1-flash-lite
 EMBEDDING_MODEL=gemini-embedding-2
 PLAYBOOK_VERSION=demo-v3
 APP_IMAGE=$app_image

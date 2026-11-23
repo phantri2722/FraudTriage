@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     google_cloud_location: str = "global"
     vertex_auth_mode: Literal["adc", "gcloud"] = "adc"
     vertex_gcloud_account: str = ""
-    llm_model: str = "gemini-3.5-flash-lite"
+    llm_model: str = "gemini-3.1-flash-lite"
     embedding_model: str = "gemini-embedding-2"
     ragas_judge_model: str = "deepseek-flash"
     rag_rerank: bool = True

@@ -75,7 +75,7 @@ Hiện chưa đăng ký artifact vào Vertex AI Model Registry.
 
 Runtime `.env` được tạo một lần trên VM với mật khẩu ngẫu nhiên, không in ra CI và không
 commit. Đọc mật khẩu ban đầu chỉ qua phiên SSH quản trị vào VM. Copilot dùng Vertex AI
-`gemini-3.5-flash-lite` và `gemini-embedding-2`, OAuth bằng service account gắn VM,
+`gemini-3.1-flash-lite` và `gemini-embedding-2`, OAuth bằng service account gắn VM,
 project `fraudtriage`, endpoint `global`; không cần Gemini API key. Service account
 runtime cần quyền gọi Vertex AI, ví dụ `roles/aiplatform.user`, API aiplatform được
 bật và scope cloud-platform. Mỗi release chạy indexer và kiểm tra một Case Brief thật

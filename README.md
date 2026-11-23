@@ -94,7 +94,7 @@ tổng Medium+High khoảng 4%, ngưỡng được đóng băng trước khi ch�
 benchmark Sparkov đã biết: PR-AUC 0,9673; Recall@Top1% 98,41%; quota review 4%
 bỏ sót 11 fraud. Xem [đánh giá ML](docs/ml-evaluation.md). Thay đổi chưa được
 push/deploy; cần đánh giá trên dữ liệu thời gian mới trước khi triển khai.
-Vertex AI dùng `gemini-3.5-flash-lite` để soạn Brief và `gemini-embedding-2` 768 chiều để tìm playbook;
+Vertex AI dùng `gemini-3.1-flash-lite` để soạn Brief và `gemini-embedding-2` 768 chiều để tìm playbook;
 playbook ở knowledge/playbook/. Brief giữ snapshot/prompt/citations/versions.
 Copilot giữ các nhóm đủ điều kiện theo quy tắc feature (tối đa năm), truy xuất theo từng nhóm và
 hợp nhất tối đa sáu chunk; xem [thiết kế retrieval và đánh giá](docs/llm-retrieval.md).

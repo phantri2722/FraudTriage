@@ -82,7 +82,7 @@ trộn phần quy trình chung vào mọi query như v1.
 Phiên bản `hybrid-bm25-vector-reciprocal-rank-v5` giữ việc bỏ quota hai chunk mỗi document:
 một file Markdown có nhiều mục hướng dẫn khác nhau, nên quota theo file có
 thể loại mất mục liên quan. Hợp nhất ứng viên theo chunk ID, sau đó dùng model
-copilot (`gemini-3.5-flash-lite`) xếp hạng listwise và chọn đúng sáu chunk. Model
+copilot (`gemini-3.1-flash-lite`) xếp hạng listwise và chọn đúng sáu chunk. Model
 nhận query có topic/evidence paths, bằng chứng giao dịch được lọc và nội dung ứng viên.
 Reranker `checklist-applicability-coverage-v7` lọc phạm vi nguồn trước khi gọi model,
 chặn cold start ở ca đã đủ lịch sử và yêu cầu chọn ID câu nguồn có thật. Hậu xử lý
