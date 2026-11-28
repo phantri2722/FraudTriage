@@ -1,0 +1,51 @@
+services:
+  postgres:
+    command: [postgres, -c, track_commit_timestamp=on]
+
+  rabbitmq:
+    ports: !reset []
+
+  setup:
+    image: fraudtriage-app:locust-base
+
+  ingestion-api:
+    image: fraudtriage-app:locust-base
+    ports: !reset []
+
+  scoring-worker:
+    image: fraudtriage-app:locust-base
+
+  locust:
+    image: fraudtriage-locust:local
+    build:
+      context: .
+      dockerfile: simulator/Dockerfile.locust
+    user: "0:0"
+    command:
+      - python
+      - -m
+      - locust
+      - -f
+      - /app/simulator/locustfile.py
+      - --host
+      - http://ingestion-api:8000
+      - --autostart
+      - --users
+      - "1"
+      - --spawn-rate
+      - "1"
+      - --web-port
+      - "8089"
+    ports: ["127.0.0.1:8089:8089"]
+    environment:
+      INGEST_API_KEY: ${INGEST_API_KEY}
+      SLO_DATABASE_URL: postgresql://admin@postgres/fraudtriage
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      SLO_CSV: /app/datasets/fraudTest.csv
+      SLO_OUTPUT_PATH: /app/output/scoring-20rps.json
+    volumes:
+      - ./datasets:/app/datasets:ro
+      - ./output/locust:/app/output
+    depends_on:
+      ingestion-api: {condition: service_healthy}
+      scoring-worker: {condition: service_healthy}

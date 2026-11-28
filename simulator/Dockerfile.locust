@@ -1,0 +1,6 @@
+FROM fraudtriage-app:locust-base
+
+USER root
+RUN uv pip install --target /opt/locust locust==2.47.0
+ENV PYTHONPATH=/opt/locust:/app:/app/backend:/app/ml
+USER fraud
