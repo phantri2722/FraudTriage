@@ -118,5 +118,25 @@ docker compose --profile monitoring up -d prometheus
 ```
 
 Browser test: npm ci, npx playwright install chromium, npm test trong frontend/.
-Tải 20→200 giao dịch/s và p95 ≤500 ms là mục tiêu nghiệm thu, không phải kết luận
-chỉ từ smoke test. Không commit .env, dataset, reports hoặc artifacts.
+Không commit .env, dataset, reports hoặc artifacts.
+
+### Thử tải scoring với Locust
+
+Chạy từ thư mục gốc sau khi cấu hình `.env` và chuẩn bị
+`datasets/fraudTest.csv`, `artifacts/model.joblib` và checksum của mô hình.
+
+```powershell
+$locustCompose = @('-p', 'fraudtriage-locust', '-f', 'compose.yaml', '-f', 'simulator/compose.locust.yaml')
+docker compose @locustCompose build scoring-worker
+docker compose @locustCompose build locust
+docker compose @locustCompose up -d --no-build locust
+```
+
+Mở http://localhost:8089 để xem số yêu cầu, lỗi HTTP và độ trễ tới lúc API
+trả `202`. Locust khởi động 5 giây rồi gửi 20 giao dịch/giây trong 60 giây.
+Project thử tải chỉ chạy API tiếp nhận, scoring worker và các dịch vụ phụ thuộc.
+
+Đọc `dispatch_to_postgres_commit_ms.p95` trong
+`output/locust/scoring-20rps.json` để lấy p95 toàn luồng, từ lúc gửi yêu cầu
+đến lúc PostgreSQL commit kết quả phân luồng. Khi xem xong, chạy
+`docker compose @locustCompose down --volumes` để dọn project thử tải.
