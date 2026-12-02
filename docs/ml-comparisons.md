@@ -50,8 +50,26 @@ The original CatBoost figures come from the release comparison. The 24-feature C
 
 XGBoost 3.4.1 used the same 24 features and validation quotas with one fixed CPU configuration. It achieved a validation PR-AUC of 0.980980, with 548 trees selected by early stopping on validation AUCPR. At its own cutoffs, it caught 2,127 frauds, missed 18, and generated 17,005 false alerts. At exactly 18,252 reviews, LightGBM caught six more frauds than CatBoost and nine more than XGBoost. These results compare the configurations tested. [24-feature XGBoost notebook](../ml/notebooks/xgboost-lightgbm-features.ipynb)
 
+## LightGBM with 24 vs. 73 features
+
+The 73-feature experiment kept the original 24 feature calculations and added the 49 CatBoost-only features. Both runs used the same LightGBM hyperparameters, chronological split, and validation review quotas. Early stopping selected 592 trees for the expanded model. [73-feature notebook](../ml/notebooks/lightgbm-73-features.ipynb)
+
+| Metric | 24 features | 73 features |
+| --- | ---: | ---: |
+| Validation PR-AUC | 0.983405 | 0.963284 |
+| Test PR-AUC | 0.967297 | 0.932266 |
+| Test recall among the top 1% of scores | 98.41% | 95.29% |
+| Test reviews at validation cutoffs | 18,252 | 13,955 |
+| Test review precision at validation cutoffs | 11.69% | 15.03% |
+| Test review recall at validation cutoffs | 99.49% | 97.76% |
+| Test frauds missed at validation cutoffs | 11 | 48 |
+| Test frauds caught at exactly 18,252 reviews | 2,134 | 2,107 |
+| Test recall at exactly 18,252 reviews | 99.49% | 98.23% |
+
+The 73-feature run had higher precision at its own cutoffs while sending 4,297 fewer transactions to review. At equal workload, it caught 27 fewer frauds. The 24-feature model remains the benchmark. This experiment measures the effect of adding all 49 inputs together. The contribution of individual features remains unknown.
+
 ## Medium queue experiment
 
-With every LightGBM High alert reviewed, LightGBM caught more Medium frauds than Random Forest at each reduced daily budget on validation and test. On test, reviewing half of each day's Medium queue in LightGBM score order reduced false Medium alerts by 8,320 (51.7%) compared with full review. Overall recall fell from 99.49% to 99.11%, equivalent to eight additional missed frauds in the replay. [Random Forest experiment notebook](../ml/notebooks/random_forest_medium.ipynb)
+With every LightGBM High alert reviewed, LightGBM caught more Medium frauds than Random Forest at each reduced daily budget on validation and test. On test, reviewing half of each day's Medium queue in LightGBM score order reduced false Medium alerts by 8,320 (51.7%) compared with full review. Overall recall fell from 99.49% to 99.11%, equivalent to eight additional missed frauds in the replay.
 
 The Sparkov test has informed model selection and review policy experiments. A fresh labeled period is needed to estimate future recall and analyst workload.
