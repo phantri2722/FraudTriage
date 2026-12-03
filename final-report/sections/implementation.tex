@@ -1,11 +1,11 @@
-\section{Các tính năng của ứng dụng}
-\subsection{Tiếp nhận và theo dõi giao dịch}
-API kiểm tra dữ liệu đầu vào bằng schema và ràng buộc giá trị. Payload có ID giao dịch, thời điểm, số tiền, danh mục, tọa độ và context phục vụ tính đặc trưng; tài khoản, merchant và city được biểu diễn bằng token.
+\section{Hiện thực hệ thống}
+\subsection{API tiếp nhận giao dịch}
+Trình mô phỏng gửi giao dịch đến \texttt{ingestion-api} qua \texttt{POST /transactions}. API kiểm tra kiểu dữ liệu, số tiền, thời điểm, tọa độ và các trường cần để tính đặc trưng. Tài khoản, đơn vị chấp nhận thẻ và thành phố được biểu diễn bằng mã định danh thay thế. Nếu dữ liệu sai, API trả HTTP~422 trước khi ghi giao dịch.
 
-Hệ thống lưu giao dịch hợp lệ cùng sự kiện cần phát trước khi xác nhận tiếp nhận. Bên gửi có thể tra cứu kết quả sau khi chấm điểm. Khi nhận lại cùng mã giao dịch và cùng nội dung, hệ thống trả thông tin đã lưu. Hệ thống từ chối nội dung khác dùng chung mã hoặc dữ liệu sai định dạng. Ràng buộc duy nhất trong cơ sở dữ liệu ngăn ghi trùng khi có nhiều yêu cầu đồng thời.
+Với yêu cầu hợp lệ, dịch vụ lưu giao dịch và sự kiện \texttt{transaction.accepted} trong cùng một giao dịch PostgreSQL rồi trả HTTP~202 kèm đường dẫn tra cứu. Để xử lý yêu cầu gửi lại, dịch vụ đối chiếu mã giao dịch và mã băm SHA-256 của nội dung. Nếu cả hai trùng khớp, API trả bản ghi đã có. Nếu cùng mã giao dịch nhưng nội dung khác, API trả HTTP~409. Ràng buộc duy nhất trên mã giao dịch ngăn tạo bản ghi trùng khi có yêu cầu đồng thời.
 
-\subsection{Chấm điểm và phân luồng rủi ro}
-Scoring worker kiểm tra checksum rồi nạp mô hình cùng hai ngưỡng phân luồng $t_m<t_h$ từ artifact. Worker tính đặc trưng, dự đoán và lưu dữ kiện tại thời điểm chấm theo quy tắc sau.
+\subsection{Dịch vụ chấm điểm và phân luồng}
+Khi khởi động, \texttt{scoring-worker} kiểm tra mã kiểm tra toàn vẹn của tệp mô hình rồi nạp LightGBM cùng hai ngưỡng $t_m<t_h$. Mô hình LightGBM do nhóm huấn luyện sử dụng 24 đặc trưng, gồm 4 đặc trưng gốc và 20 đặc trưng dẫn xuất. Khi chấm một giao dịch mới, worker tính tổng số tiền giao dịch của thẻ trong một giờ trước đó và khoảng cách giữa địa điểm mua hàng hiện tại và địa điểm mua hàng ngay trước đó của cùng thẻ. Worker tính các đặc trưng này trước khi thêm giao dịch hiện tại vào lịch sử thẻ. Từ điểm $s$ do mô hình trả về, worker xác định mức rủi ro theo quy tắc
 \[
 \operatorname{risk}(s)=
 \begin{cases}
@@ -14,19 +14,21 @@ Scoring worker kiểm tra checksum rồi nạp mô hình cùng hai ngưỡng ph�
 \mathrm{High},&s\geq t_h.
 \end{cases}
 \]
-Low thông thường không tạo case; Medium và High tạo hồ sơ review. Giao dịch không thể chấm điểm được đưa vào trạng thái chưa chấm điểm và luồng ngoại lệ. Không coi lỗi mô hình là bằng chứng rằng giao dịch an toàn.
+Worker lưu điểm, mức rủi ro, giá trị các đặc trưng đã dùng và phiên bản của mô hình, bộ đặc trưng, cấu hình ngưỡng. Sự kiện \texttt{scoring.completed} chuyển kết quả này cho dịch vụ hồ sơ. Nếu chấm điểm thất bại, worker ghi trạng thái \texttt{unscored} và phát sự kiện lỗi để giao dịch được đưa vào hàng đợi ngoại lệ.
 
-Mỗi kết quả gắn với model version, feature version, routing version và snapshot đặc trưng. Nhờ đó, thay mô hình ở lần phát hành sau không làm mất ngữ cảnh của quyết định cũ.
+\subsection{Dịch vụ hồ sơ và giao diện điều tra}
+Dịch vụ \texttt{case-service} mở hồ sơ theo mức Medium hoặc High đã nhận và lưu mức đó làm độ ưu tiên. Giao diện điều tra đọc danh sách và chi tiết hồ sơ qua API. Khi chuyên viên nhận việc, ghi chú, yêu cầu bổ sung thông tin, chuyển cấp hoặc đóng hồ sơ, giao diện gửi kèm lý do và phiên bản hồ sơ đang hiển thị. Dịch vụ đối chiếu quyền của người thao tác và phiên bản hiện tại trước khi ghi. Nếu một người khác đã cập nhật hồ sơ, API trả HTTP~409 để tránh ghi đè.
 
-\subsection{Quản lý hồ sơ và quyết định của chuyên viên}
-Dashboard hỗ trợ xem danh sách, mức ưu tiên và chi tiết case; chuyên viên có thể nhận việc, thêm ghi chú, yêu cầu thông tin, chuyển cấp và đóng hồ sơ. Thao tác cập nhật yêu cầu phiên bản hồ sơ đang thao tác và lý do để phát hiện cập nhật trên phiên bản cũ. Khi đóng case cần outcome; case đã chuyển tiếp chỉ Lead được đóng. Lịch sử ghi người thao tác, thời điểm và lý do. Nếu sửa kết luận sau khi đóng, hệ thống lưu phiên bản mới và giữ lịch sử trước.
+Khi đóng hồ sơ, chuyên viên phải ghi kết luận. Với hồ sơ đã chuyển cấp, quyền đóng thuộc về trưởng nhóm. Mỗi lần cập nhật đều tăng phiên bản và ghi người thực hiện, thời điểm, lý do vào nhật ký. Nếu kết luận được sửa sau khi đóng, lịch sử vẫn cho phép tra lại quyết định trước đó.
 
-\subsection{Case Brief bằng RAG và LLM}
-Copilot truy xuất hướng dẫn từ playbook, sau đó sinh tóm tắt, quan sát, checklist và giới hạn thông tin. Nguồn tham chiếu phải thuộc tập tài liệu thực sự gửi model. Brief lưu evidence, prompt, system instruction, raw response, citation, retrieval plan và phiên bản. Khi tạo brief thất bại, hồ sơ vẫn có thể được chuyên viên xử lý; người dùng có thể yêu cầu tạo lại.
+\subsection{Copilot tạo bản tóm tắt có dẫn nguồn bằng RAG}
+Nhóm sử dụng RAG (\textit{Retrieval-Augmented Generation}) để mỗi bước xác minh do Copilot đề xuất đều có thể truy về đoạn hướng dẫn tương ứng trong sổ tay điều tra. Khi nhận sự kiện \texttt{brief.requested}, \texttt{copilot-worker} lập truy vấn từ các dấu hiệu trong hồ sơ. Copilot kết hợp tìm kiếm từ khóa BM25 với tìm kiếm vector bằng pgvector trong PostgreSQL, rồi hợp nhất hai bảng xếp hạng theo thứ hạng có trọng số để chọn các đoạn sổ tay. Worker gửi nội dung và mã định danh của các đoạn đã chọn cùng dữ kiện giao dịch cho mô hình sinh. Trong cấu hình mặc định, mô hình sinh là \texttt{gemini-3.1-flash-lite}. Mô hình dùng dữ kiện giao dịch để tóm tắt hồ sơ và dùng các đoạn sổ tay để đề xuất bước xác minh, kèm mã đoạn làm nguồn cho từng bước.
 
-Hệ thống có validator kiểm tra schema, tham chiếu và một số mâu thuẫn với evidence. Quy trình sửa đầu ra có giới hạn và giữ lý do thất bại. Validator giúp phát hiện một số lỗi xác định được, nhưng không chứng minh mọi câu đều đúng ngữ nghĩa hoặc checklist đã đầy đủ.
+Trước khi trả kết quả, worker đối chiếu từng mã trích dẫn với tập đoạn thực sự đã gửi cho mô hình, đồng thời kiểm tra cấu trúc đầu ra và một số mâu thuẫn với dữ kiện. Nếu mã trích dẫn không hợp lệ, worker yêu cầu mô hình sửa bản trả lời trong số lần cho phép và lưu lý do thất bại. Với bản hợp lệ, hệ thống đính kèm các đoạn được trích dẫn để chuyên viên đối chiếu từng bước với nguồn. Dữ kiện, chỉ dẫn, phản hồi gốc, kế hoạch truy xuất và phiên bản chỉ mục được lưu để kiểm tra lại. Khi hết lượt thử, chuyên viên vẫn có thể xử lý hồ sơ và yêu cầu tạo lại bản tóm tắt.
 
-\subsection{Phản hồi và giám sát sau triển khai}
-Chuyên viên có thể đánh giá brief hữu ích hay chưa, ghi loại lỗi và chấm độ phù hợp của từng nguồn. Phản hồi gắn đúng brief job/index/chunk; sửa phản hồi tạo revision. Tab kiểm định Low cho phép review mẫu giao dịch Low mà không mở case điều tra hoặc thay risk.
+Copilot phát sự kiện \texttt{brief.completed} khi tạo bản tóm tắt thành công hoặc \texttt{brief.failed} khi tác vụ thất bại. Dịch vụ hồ sơ tra cứu hồ sơ theo mã giao dịch, cập nhật trạng thái bản tóm tắt và ghi nhật ký. Nếu chuyên viên đã đóng hồ sơ trong lúc chờ, dịch vụ vẫn gắn kết quả đến sau vào hồ sơ và giữ nguyên quyết định đã ghi.
 
-Dashboard tổng hợp chất lượng fraud, retrieval/brief và vận hành. Dashboard hiển thị trạng thái chưa đánh giá khi thiếu dữ liệu. Các kết luận đến muộn cập nhật báo cáo thuộc cửa sổ tương ứng. Monitoring worker tổng hợp định kỳ 300 giây và Prometheus đọc các metric đã có.
+\subsection{Thành phần thu thập phản hồi và giám sát}
+Giao diện gắn đánh giá của chuyên viên với lượt tạo bản tóm tắt, phiên bản chỉ mục và đoạn tài liệu được nhận xét. Chuyên viên có thể ghi mức hữu ích, loại lỗi và độ phù hợp của từng nguồn. Khi chuyên viên sửa phản hồi, hệ thống lưu một phiên bản mới. Giao diện kiểm định còn cho phép chuyên viên xem xét mẫu giao dịch mức Low riêng với hàng đợi điều tra, giữ nguyên mức rủi ro ban đầu.
+
+Tiến trình giám sát tổng hợp số liệu theo chu kỳ, mặc định 300 giây. Kết luận đến muộn được tính vào cửa sổ báo cáo tương ứng. Giao diện hiển thị các chỉ số về phát hiện gian lận, truy xuất tài liệu, bản tóm tắt và vận hành. Khi dữ liệu chưa đủ để tính chỉ số, giao diện hiển thị trạng thái chưa đánh giá. Prometheus thu thập các chỉ số đã tổng hợp.

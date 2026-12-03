@@ -1,204 +1,96 @@
-\section{Đánh giá thực nghiệm}
+\section{Đánh giá thực nghiệm và kiểm thử}
 \label{sec:evaluation}
 
-\subsection{Khả năng phát hiện và ưu tiên giao dịch}
-Thí nghiệm sử dụng dữ liệu giao dịch thẻ mô phỏng Sparkov, chia theo thời gian thành 1.037.340 giao dịch huấn luyện, 259.335 giao dịch xác thực và 555.719 giao dịch kiểm thử. Trong tập kiểm thử có 2.145 giao dịch gian lận (0,386\%). Lịch sử tài khoản được khởi tạo rỗng ở đầu mỗi tập và chỉ cập nhật từ các giao dịch đã xuất hiện. Ngưỡng phân luồng được chọn trên tập xác thực rồi giữ cố định khi đánh giá.
+\subsection{Lựa chọn mô hình và ngân sách điều tra}
+Nhóm chạy 11 cấu hình trên cùng tập chia Sparkov theo thời gian, xuất kết quả từ từng notebook và tổng hợp theo cùng định nghĩa chỉ số. Theo thứ tự thời gian, ba tập huấn luyện, xác thực và kiểm thử có lần lượt 1.037.340, 259.335 và 555.719 giao dịch. Trong tập kiểm thử có 2.145 giao dịch gian lận (0,386\%). Số trong ngoặc sau tên mô hình là số đặc trưng.
 
-Nhóm so sánh 11 cấu hình trên cùng các giao dịch kiểm thử: chín mô hình dùng 24 đặc trưng, cùng hai cấu hình mở rộng là LightGBM (73 đặc trưng) và CatBoost (59 đặc trưng). Số trong ngoặc sau tên mô hình là số đặc trưng. Dấu gạch ngang trong các bảng biểu thị chỉ số chưa có số liệu đối chiếu. Các định nghĩa và quy tắc chọn ngân sách lấy từ \file{docs/ml-metrics.md}.
-
-\textit{Xếp hạng theo điểm rủi ro.} PR-AUC là diện tích dưới đường precision--recall theo quy tắc hình thang. Average Precision (AP) lấy trung bình precision theo từng mức tăng recall. Hai cách tính cho kết quả khác nhau rõ nhất ở Decision Tree. Với nhóm điểm cao nhất, precision là tỷ lệ gian lận trong số giao dịch được kiểm tra, còn recall là tỷ lệ trong tổng số 2.145 giao dịch gian lận được tìm thấy. Ngân sách 0,5\% và 1\% lần lượt tương ứng 2.779 và 5.558 giao dịch. Khi điểm bằng nhau tại ranh giới ngân sách, thứ tự giao dịch quyết định giao dịch được chọn.
+\textbf{Chọn mô hình theo số lượt có thể kiểm tra.} Khi chỉ xem 0,5\% giao dịch có điểm cao nhất (2.779 lượt), CatBoost (24) tìm được 2.062 giao dịch gian lận, nhiều hơn LightGBM (24) năm giao dịch. Khi tăng ngân sách lên 1\% (5.558 lượt), LightGBM (24) dẫn đầu với 2.111 giao dịch gian lận, nhiều hơn CatBoost (24) tám giao dịch (Bảng~\ref{tab:ml-rank}).
 
 \begin{table*}[tp]
 \centering
-\caption{Xếp hạng trên tập kiểm thử. Precision (P) và recall (R) tính theo phần trăm ở hai ngân sách điều tra.}
+\caption{Chất lượng xếp hạng trên tập kiểm thử tại hai ngân sách điều tra.}
 \label{tab:ml-rank}
 \footnotesize
-\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\setlength{\tabcolsep}{3pt}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lrrrrrr@{}}
 \toprule
-Mô hình & PR-AUC & AP & P@0,5\% & R@0,5\% & P@1\% & R@1\% \\
+Model & PR-AUC & \shortstack{Average \\ precision} & Precision@Top0.5\% & Recall@Top0.5\% & Precision@Top1\% & Recall@Top1\% \\
 \midrule
-LightGBM (24) & 0,9673 & 0,9673 & 74,02 & 95,90 & 37,98 & 98,41 \\
-CatBoost (24) & 0,9651 & 0,9651 & -- & -- & 37,84 & 98,04 \\
-XGBoost (24) & 0,9618 & 0,9618 & -- & -- & 37,73 & 97,76 \\
-MLP (24) & 0,9254 & 0,9255 & -- & -- & 37,15 & 96,27 \\
-Random Forest (24) & 0,9179 & 0,9180 & -- & -- & 37,14 & 96,22 \\
-Decision Tree (24) & 0,8141 & 0,7778 & -- & -- & 35,89 & 93,01 \\
-AdaBoost (24) & 0,7942 & 0,7932 & -- & -- & 33,48 & 86,76 \\
-Logistic Regression (24) & 0,3276 & 0,3278 & -- & -- & 30,80 & 79,81 \\
-Linear SVM (24) & 0,3614 & 0,3617 & -- & -- & 30,14 & 78,09 \\
-LightGBM (73) & 0,9323 & 0,9323 & -- & -- & 36,78 & 95,29 \\
-CatBoost (59) & 0,9283 & 0,9283 & -- & -- & 37,12 & 96,18 \\
+LightGBM (24) & \textbf{0.9673} & 0.9673 & 74.02\% & 95.90\% & 37.98\% & \textbf{98.41\%} \\
+CatBoost (24) & 0.9651 & 0.9651 & 74.20\% & \textbf{96.13\%} & 37.84\% & 98.04\% \\
+XGBoost (24) & 0.9618 & 0.9618 & 73.80\% & 95.62\% & 37.73\% & 97.76\% \\
+MLP (24) & 0.9254 & 0.9255 & 71.25\% & 92.31\% & 37.15\% & 96.27\% \\
+Random Forest (24) & 0.9179 & 0.9180 & 70.17\% & 90.91\% & 37.14\% & 96.22\% \\
+Decision Tree (24) & 0.8141 & 0.7778 & 59.95\% & 77.67\% & 35.89\% & 93.01\% \\
+AdaBoost (24) & 0.7942 & 0.7932 & 60.20\% & 78.00\% & 33.48\% & 86.76\% \\
+Logistic Regression (24) & 0.3276 & 0.3278 & 43.47\% & 56.32\% & 30.80\% & 79.81\% \\
+Linear SVM (24) & 0.3614 & 0.3617 & 46.20\% & 59.86\% & 30.14\% & 78.09\% \\
+LightGBM (73) & 0.9323 & 0.9323 & 70.92\% & 91.89\% & 36.78\% & 95.29\% \\
+CatBoost (59) & 0.9283 & 0.9283 & 70.49\% & 91.33\% & 37.12\% & 96.18\% \\
 \bottomrule
-\end{tabular*}
+\end{tabular}
+\end{adjustbox}
 \end{table*}
 
-Trong 5.558 lượt kiểm tra đầu tiên, LightGBM (24) phát hiện 2.111 giao dịch gian lận, tạo 3.447 cảnh báo sai và bỏ sót 34 giao dịch gian lận. Recall cao hơn hồi quy logistic 18,60 điểm phần trăm và cao hơn CatBoost (24) 0,37 điểm phần trăm (Bảng~\ref{tab:ml-rank}).
+Nhóm chọn LightGBM (24) vì mô hình đạt PR-AUC cao nhất (0,9673) và tìm được nhiều giao dịch gian lận nhất khi mỗi mô hình có đúng 18.252 lượt kiểm tra: 2.134 trên 2.145 giao dịch. Với cùng số lượt đó, CatBoost (24) tìm được ít hơn sáu giao dịch nhưng tổng giá trị giao dịch gian lận tìm thấy cao hơn 242,84 USD (xem \href{https://github.com/phantri2722/FraudTriage/blob/4e0ecb72469324801d74ab1e91b22cdb9c86d867/docs/ml-comparisons.md#exactly-18252-test-reviews}{bảng so sánh ở cùng 18.252 lượt kiểm tra}). Đây là giá trị danh nghĩa của giao dịch. Kết quả trên kỳ kiểm thử Sparkov đã được dùng để so sánh và lựa chọn mô hình. Khả năng tổng quát hóa của mô hình đã chọn cần được kiểm chứng trên một giai đoạn có nhãn mới.
+
+\textbf{Mở bao nhiêu hồ sơ ở ngưỡng vận hành?} Nhóm chọn ngưỡng trên tập xác thực rồi giữ cố định trên tập kiểm thử. CatBoost (59) nhắm tới 5\% giao dịch cho hàng đợi Medium và High gộp lại, trong đó 1\% vào High. Các cấu hình còn lại đặt hai mức tương ứng là 4\% và 0,5\%. Do mỗi mô hình có ngưỡng riêng, số hồ sơ thực tế ở Bảng~\ref{tab:ml-routing} thay đổi theo mô hình. Riêng LightGBM (24) mở 18.252 hồ sơ (3,28\% lưu lượng), đạt Review recall 99,49\%, bỏ sót 11 giao dịch gian lận và tạo 16.118 cảnh báo sai.
 
 \begin{table*}[tp]
 \centering
-\caption{Kết quả tại cùng ngân sách 18.252 lượt kiểm tra. Hai cột cuối cho biết giá trị danh nghĩa của các giao dịch gian lận được tìm thấy và tỷ trọng trong tổng giá trị gian lận.}
-\label{tab:ml-budget}
-\footnotesize
-\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
-\toprule
-Mô hình & Tìm thấy & Bỏ sót & P (\%) & R (\%) & Giá trị (USD) & Tỷ trọng (\%) \\
-\midrule
-LightGBM (24) & 2.134 & 11 & 11,69 & 99,49 & 1.132.472,10 & 99,92 \\
-CatBoost (24) & 2.128 & 17 & 11,66 & 99,21 & -- & -- \\
-XGBoost (24) & 2.125 & 20 & 11,64 & 99,07 & -- & -- \\
-MLP (24) & 2.109 & 36 & 11,55 & 98,32 & 1.129.878,19 & 99,70 \\
-Random Forest (24) & 2.108 & 37 & 11,55 & 98,28 & 1.131.316,79 & 99,82 \\
-Decision Tree (24) & 2.085 & 60 & 11,42 & 97,20 & 1.125.079,10 & 99,27 \\
-AdaBoost (24) & 2.039 & 106 & 11,17 & 95,06 & 1.127.027,72 & 99,44 \\
-Logistic Regression (24) & 1.948 & 197 & 10,67 & 90,82 & 1.109.852,83 & 97,93 \\
-Linear SVM (24) & 1.904 & 241 & 10,43 & 88,76 & 1.103.279,75 & 97,35 \\
-LightGBM (73) & 2.107 & 38 & 11,54 & 98,23 & -- & -- \\
-CatBoost (59) & -- & -- & -- & -- & -- & -- \\
-\bottomrule
-\end{tabular*}
-\end{table*}
-
-\textit{So sánh ở cùng khối lượng điều tra.} Với đúng 18.252 lượt kiểm tra, LightGBM (24) phát hiện nhiều hơn CatBoost (24) sáu giao dịch gian lận và nhiều hơn LightGBM (73) 27 giao dịch (Bảng~\ref{tab:ml-budget}). Trong sáu mô hình từ thí nghiệm Kaggle, MLP phát hiện nhiều hơn Random Forest một giao dịch, nhưng Random Forest thu được nhóm giao dịch gian lận có tổng giá trị cao hơn. Các giá trị USD trong bảng đo số tiền giao dịch liên quan; muốn ước tính thiệt hại ngăn chặn được cần có dữ liệu can thiệp và thu hồi tiền.
-
-\begin{table*}[tp]
-\centering
-\caption{Khối lượng và chất lượng hàng đợi theo ngưỡng cố định từ tập xác thực. P cao là precision của riêng mức cao. Các cột còn lại mô tả hàng đợi trung bình và cao gộp lại.}
+\caption{Kết quả trên tập kiểm thử khi áp dụng ngưỡng đã chọn trên tập xác thực.}
 \label{tab:ml-routing}
 \footnotesize
-\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrr@{}}
+\setlength{\tabcolsep}{3pt}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lrrrrrr@{}}
 \toprule
-Mô hình & Số ca cao & P cao (\%) & Số ca xem xét & Tỷ lệ (\%) & P (\%) & R (\%) & F1 \\
+Model & \shortstack{Medium + High\\reviews} & Review rate & Review precision & Review recall & Frauds missed & False alerts \\
 \midrule
-LightGBM (24) & 1.699 & 99,35 & 18.252 & 3,28 & 11,69 & 99,49 & 0,2092 \\
-CatBoost (24) & 1.676 & -- & 18.323 & 3,30 & 11,61 & 99,21 & 0,2079 \\
-XGBoost (24) & 1.698 & -- & 19.132 & 3,44 & 11,12 & 99,16 & 0,1999 \\
-MLP (24) & 1.711 & 97,02 & 18.345 & 3,30 & 11,50 & 98,32 & 0,2059 \\
-Random Forest (24) & 1.725 & 94,32 & 18.922 & 3,40 & 11,15 & 98,37 & 0,2003 \\
-Decision Tree (24) & 1.816 & 81,72 & 21.235 & 3,82 & 9,83 & 97,30 & 0,1785 \\
-AdaBoost (24) & 1.843 & 80,20 & 19.983 & 3,60 & 10,24 & 95,38 & 0,1849 \\
-Logistic Regression (24) & 2.252 & 44,85 & 17.539 & 3,16 & 11,08 & 90,58 & 0,1974 \\
-Linear SVM (24) & 2.188 & 49,18 & 17.443 & 3,14 & 10,89 & 88,53 & 0,1939 \\
-LightGBM (73) & 1.672 & -- & 13.955 & 2,51 & 15,03 & 97,76 & 0,2605 \\
-CatBoost (59) & 4.229 & -- & 25.264 & 4,55 & 8,43 & 99,25 & 0,1554 \\
+\textbf{LightGBM (24)} & 18,252 & 3.28\% & 11.69\% & 99.49\% & 11 & 16,118 \\
+CatBoost (24) & 18,323 & 3.30\% & 11.61\% & 99.21\% & 17 & 16,195 \\
+XGBoost (24) & 19,132 & 3.44\% & 11.12\% & 99.16\% & 18 & 17,005 \\
+MLP (24) & 18,345 & 3.30\% & 11.50\% & 98.32\% & 36 & 16,236 \\
+Random Forest (24) & 18,922 & 3.40\% & 11.15\% & 98.37\% & 35 & 16,812 \\
+Decision Tree (24) & 21,235 & 3.82\% & 9.83\% & 97.30\% & 58 & 19,148 \\
+AdaBoost (24) & 19,983 & 3.60\% & 10.24\% & 95.38\% & 99 & 17,937 \\
+Logistic Regression (24) & 17,539 & 3.16\% & 11.08\% & 90.58\% & 202 & 15,596 \\
+Linear SVM (24) & 17,443 & 3.14\% & 10.89\% & 88.53\% & 246 & 15,544 \\
+LightGBM (73) & 13,955 & 2.51\% & 15.03\% & 97.76\% & 48 & 11,858 \\
+CatBoost (59) & 25,264 & 4.55\% & 8.43\% & 99.25\% & 16 & 23,135 \\
 \bottomrule
-\end{tabular*}
+\end{tabular}
+\end{adjustbox}
 \end{table*}
+
+\textbf{Ưu tiên thế nào khi thiếu lượt điều tra?} Với LightGBM (24), hàng đợi High có 1.688 giao dịch gian lận trong 1.699 hồ sơ. Xem toàn bộ hàng đợi Medium giúp tìm thêm 446 giao dịch gian lận nhưng có thêm 16.107 cảnh báo sai. Để đánh giá việc giảm tải, nhóm giữ toàn bộ High và phát lại từng ngày, chỉ chọn một tỷ lệ hồ sơ Medium, làm tròn xuống. Hai cách xếp hạng dùng cùng các ứng viên và cùng ngân sách.
 
 \begin{table*}[tp]
 \centering
-\caption{Ma trận nhầm lẫn trên tập kiểm thử. Dự báo dương là giao dịch vào hàng đợi. FP/1.000 là số cảnh báo sai trên 1.000 giao dịch.}
-\label{tab:ml-matrix}
-\footnotesize
-\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
-\toprule
-Mô hình & TN & FP (cảnh báo sai) & FN (bỏ sót) & TP (tìm thấy) & FP/1.000 \\
-\midrule
-LightGBM (24) & 537.456 & 16.118 & 11 & 2.134 & 29,00 \\
-CatBoost (24) & 537.379 & 16.195 & 17 & 2.128 & 29,14 \\
-XGBoost (24) & 536.569 & 17.005 & 18 & 2.127 & 30,60 \\
-MLP (24) & 537.338 & 16.236 & 36 & 2.109 & 29,22 \\
-Random Forest (24) & 536.762 & 16.812 & 35 & 2.110 & 30,25 \\
-Decision Tree (24) & 534.426 & 19.148 & 58 & 2.087 & 34,46 \\
-AdaBoost (24) & 535.637 & 17.937 & 99 & 2.046 & 32,28 \\
-Logistic Regression (24) & 537.978 & 15.596 & 202 & 1.943 & 28,06 \\
-Linear SVM (24) & 538.030 & 15.544 & 246 & 1.899 & 27,97 \\
-LightGBM (73) & 541.716 & 11.858 & 48 & 2.097 & 21,34 \\
-CatBoost (59) & 530.439 & 23.135 & 16 & 2.129 & 41,63 \\
-\bottomrule
-\end{tabular*}
-\end{table*}
-
-\textit{Phân luồng tại ngưỡng vận hành.} Ngưỡng được giữ cố định từ tập xác thực nên số hồ sơ thực tế thay đổi theo mô hình (Bảng~\ref{tab:ml-routing}). Với LightGBM (24), nhóm cao gồm 1.699 giao dịch, trong đó 1.688 giao dịch là gian lận. Mở rộng sang nhóm trung bình tìm thêm 446 giao dịch gian lận, đồng thời bổ sung 16.107 cảnh báo sai. Hai nhóm chiếm 3,28\% lưu lượng và đạt recall 99,49\%. LightGBM (73) có precision cao hơn ở ngưỡng riêng (15,03\%), nhưng tạo ít hơn 4.297 hồ sơ và bỏ sót thêm 37 giao dịch gian lận. Bảng~\ref{tab:ml-matrix} cho biết số đếm dùng để tính các tỷ lệ này.
-
-\begin{table*}[tp]
-\centering
-\caption{Kết quả theo mức rủi ro. GD là số giao dịch, GL là số giao dịch gian lận. Ba cột tỷ trọng lần lượt dùng tổng số giao dịch, tổng số giao dịch gian lận và tổng giá trị gian lận làm mẫu số. P là tỷ lệ gian lận trong từng mức. Cột cuối là số giao dịch hợp lệ bị gắn cờ trên mỗi giao dịch gian lận tìm thấy trong hàng đợi.}
-\label{tab:ml-tier}
-\footnotesize
-\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrrrr@{}}
-\toprule
-Mô hình & Mức & GD & \% GD & GL & Giá trị GL (USD) & P (\%) & \% số GL & \% giá trị GL & Sai/GL \\
-\midrule
-LightGBM (24) & Thấp & 537.467 & 96,72 & 11 & 852,58 & 0,0020 & 0,51 & 0,08 & -- \\
- & TB & 16.553 & 2,98 & 446 & 154.183,57 & 2,6944 & 20,79 & 13,60 & 36,11 \\
- & Cao & 1.699 & 0,31 & 1.688 & 978.288,53 & 99,3526 & 78,69 & 86,32 & 0,01 \\
-CatBoost (24) & Thấp & 537.396 & 96,70 & 17 & -- & 0,0032 & 0,79 & -- & -- \\
- & TB & 16.647 & 3,00 & -- & -- & -- & -- & -- & -- \\
- & Cao & 1.676 & 0,30 & -- & -- & -- & -- & -- & -- \\
-XGBoost (24) & Thấp & 536.587 & 96,56 & 18 & -- & 0,0034 & 0,84 & -- & -- \\
- & TB & 17.434 & 3,14 & -- & -- & -- & -- & -- & -- \\
- & Cao & 1.698 & 0,31 & -- & -- & -- & -- & -- & -- \\
-MLP (24) & Thấp & 537.374 & 96,70 & 36 & 3.446,49 & 0,0067 & 1,68 & 0,30 & -- \\
- & TB & 16.634 & 2,99 & 449 & 160.203,95 & 2,6993 & 20,93 & 14,14 & 36,05 \\
- & Cao & 1.711 & 0,31 & 1.660 & 969.674,24 & 97,0193 & 77,39 & 85,56 & 0,03 \\
-Random Forest (24) & Thấp & 536.797 & 96,60 & 35 & 1.893,53 & 0,0065 & 1,63 & 0,17 & -- \\
- & TB & 17.197 & 3,09 & 483 & 133.619,42 & 2,8086 & 22,52 & 11,79 & 34,60 \\
- & Cao & 1.725 & 0,31 & 1.627 & 997.811,73 & 94,3188 & 75,85 & 88,04 & 0,06 \\
-Decision Tree (24) & Thấp & 534.484 & 96,18 & 58 & 8.030,34 & 0,0109 & 2,70 & 0,71 & -- \\
- & TB & 19.419 & 3,49 & 603 & 160.931,59 & 3,1052 & 28,11 & 14,20 & 31,20 \\
- & Cao & 1.816 & 0,33 & 1.484 & 964.362,75 & 81,7181 & 69,18 & 85,09 & 0,22 \\
-AdaBoost (24) & Thấp & 535.736 & 96,40 & 99 & 5.733,19 & 0,0185 & 4,62 & 0,51 & -- \\
- & TB & 18.140 & 3,26 & 568 & 190.100,35 & 3,1312 & 26,48 & 16,77 & 30,94 \\
- & Cao & 1.843 & 0,33 & 1.478 & 937.491,14 & 80,1953 & 68,90 & 82,72 & 0,25 \\
-Logistic Regression (24) & Thấp & 538.180 & 96,84 & 202 & 24.290,21 & 0,0375 & 9,42 & 2,14 & -- \\
- & TB & 15.287 & 2,75 & 933 & 387.206,57 & 6,1032 & 43,50 & 34,17 & 15,38 \\
- & Cao & 2.252 & 0,41 & 1.010 & 721.827,90 & 44,8490 & 47,09 & 63,69 & 1,23 \\
-Linear SVM (24) & Thấp & 538.276 & 96,86 & 246 & 31.713,04 & 0,0457 & 11,47 & 2,80 & -- \\
- & TB & 15.255 & 2,75 & 823 & 365.481,47 & 5,3950 & 38,37 & 32,25 & 17,54 \\
- & Cao & 2.188 & 0,39 & 1.076 & 736.130,17 & 49,1773 & 50,16 & 64,95 & 1,03 \\
-LightGBM (73) & Thấp & 541.764 & 97,49 & 48 & -- & 0,0089 & 2,24 & -- & -- \\
- & TB & 12.283 & 2,21 & -- & -- & -- & -- & -- & -- \\
- & Cao & 1.672 & 0,30 & -- & -- & -- & -- & -- & -- \\
-CatBoost (59) & Thấp & 530.455 & 95,45 & 16 & -- & 0,0030 & 0,75 & -- & -- \\
- & TB & 21.035 & 3,79 & -- & -- & -- & -- & -- & -- \\
- & Cao & 4.229 & 0,76 & -- & -- & -- & -- & -- & -- \\
-\bottomrule
-\end{tabular*}
-\end{table*}
-
-Chi tiết theo mức rủi ro (Bảng~\ref{tab:ml-tier}) giúp lượng hóa công việc của chuyên viên. Ở mức trung bình của LightGBM (24), mỗi giao dịch gian lận tìm thấy đi kèm 36,11 giao dịch hợp lệ cần kiểm tra. Ở mức cao, 11 trong 1.699 cảnh báo là cảnh báo sai. Đó là cơ sở thực nghiệm để ưu tiên hàng đợi mức cao trước.
-
-\begin{table}[!ht]
-\centering
-\caption{Thời gian huấn luyện và chấm điểm (giây) của sáu cấu hình có phép đo tương ứng.}
-\label{tab:ml-runtime}
-\footnotesize
-\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr@{}}
-\toprule
-Mô hình & Huấn luyện & Chấm điểm \\
-\midrule
-MLP (24) & 46,54 & 1,15 \\
-Random Forest (24) & 29,88 & 1,36 \\
-Decision Tree (24) & 31,25 & 0,54 \\
-AdaBoost (24) & 212,01 & 2,97 \\
-Logistic Regression (24) & 21,75 & 0,96 \\
-Linear SVM (24) & 21,22 & 0,91 \\
-\bottomrule
-\end{tabular*}
-\end{table}
-
-\textit{Chi phí tính toán.} Bảng~\ref{tab:ml-runtime} đo thời gian khớp mô hình đã chọn và thời gian chấm toàn bộ ma trận đặc trưng kiểm thử trên môi trường chạy gốc. Decision Tree chấm nhanh nhất trong sáu cấu hình có số đo (0,54 giây), còn AdaBoost cần 2,97 giây. Phép đo chấm điểm loại trừ thời gian tạo đặc trưng và đọc tệp. Năm cấu hình còn lại chưa có số đo thời gian tương đương.
-
-\begin{table*}[tp]
-\centering
-\caption{Thử nghiệm xếp hạng lại hàng đợi trung bình trên tập kiểm thử. Giữ mọi hồ sơ mức cao. Mỗi cặp kết quả lần lượt thuộc về LightGBM và bộ xếp hạng lại Random Forest.}
+\caption{Xếp hạng lại các hồ sơ Medium trên tập kiểm thử ở cùng ngân sách mỗi ngày.}
 \label{tab:ml-replay}
 \footnotesize
-\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\setlength{\tabcolsep}{3pt}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lrrrrr@{}}
 \toprule
-Ngân sách/ngày & Số ca TB & Gian lận tìm thấy & Cảnh báo sai & Recall toàn bộ (\%) \\
+Split & \shortstack{Daily Medium \\ budget} & \shortstack{Medium \\ reviews} & \shortstack{Medium frauds \\ · LightGBM / \\ Forest} & \shortstack{Medium false \\ alerts · \\ LightGBM / \\ Forest} & \shortstack{Overall \\ recall · \\ LightGBM / \\ Forest} \\
 \midrule
-50\% & 8.225 & 438 / 424 & 7.787 / 7.801 & 99,11 / 98,46 \\
-75\% & 12.339 & 442 / 438 & 11.897 / 11.901 & 99,30 / 99,11 \\
-80\% & 13.167 & 443 / 441 & 12.724 / 12.726 & 99,35 / 99,25 \\
-100\% & 16.553 & 446 / 446 & 16.107 / 16.107 & 99,49 / 99,49 \\
+Test & \textbf{50\%} & 8,225 & 438 / 424 & 7,787 / 7,801 & 99.11\% / 98.46\% \\
+Test & 75\% & 12,339 & 442 / 438 & 11,897 / 11,901 & 99.30\% / 99.11\% \\
+Test & 80\% & 13,167 & 443 / 441 & 12,724 / 12,726 & 99.35\% / 99.25\% \\
+Test & 100\% & 16,553 & 446 / 446 & 16,107 / 16,107 & 99.49\% / 99.49\% \\
 \bottomrule
-\end{tabular*}
+\end{tabular}
+\end{adjustbox}
 \end{table*}
 
-\textit{Thu hẹp ngân sách hằng ngày.} Thí nghiệm phát lại giữ toàn bộ hồ sơ mức cao và lấy một tỷ lệ cố định hồ sơ mức trung bình mỗi ngày, làm tròn xuống. Bộ xếp hạng lại Random Forest chỉ xử lý các ứng viên trung bình do LightGBM chọn. Với 50\% ngân sách hằng ngày, LightGBM tìm được 438 trong 446 giao dịch gian lận mức trung bình, so với 424 của bộ xếp hạng lại trên cùng 8.225 lượt kiểm tra (Bảng~\ref{tab:ml-replay}). So với xem toàn bộ nhóm trung bình, LightGBM giảm 8.320 cảnh báo sai và bỏ sót thêm tám giao dịch gian lận. Do Sparkov đã được dùng khi lựa chọn mô hình, cần một giai đoạn có nhãn mới để đánh giá khả năng tổng quát hóa.
+\textbf{Giữ toàn bộ High và xem 50\% Medium mỗi ngày giúp giảm 8.320 cảnh báo sai, đồng thời bỏ sót thêm tám giao dịch gian lận} so với xem toàn bộ Medium khi dùng LightGBM (Bảng~\ref{tab:ml-replay}). Cụ thể, số lượt kiểm tra Medium giảm từ 16.553 xuống 8.225; trong đó có 438 giao dịch gian lận, so với 424 nếu xếp hạng lại bằng Random Forest. Kết quả này lượng hóa chi phí của quyết định thu hẹp hàng đợi trên kỳ kiểm thử Sparkov.
 
-\subsection{Chất lượng bản tóm tắt do Copilot tạo}
+\textit{Đối chiếu thực nghiệm.} Mỗi notebook trong \file{ml/notebooks/} có thư mục kết quả theo tên cấu hình. Ví dụ, \file{ml/notebooks/lightgbm-24.ipynb} xuất kết quả được lưu tại \file{artifacts/lightgbm-24/benchmark_report.json}. \href{https://github.com/phantri2722/FraudTriage/blob/4e0ecb72469324801d74ab1e91b22cdb9c86d867/docs/ml-comparisons.md}{Báo cáo so sánh 11 cấu hình} trong \file{docs/ml-comparisons.md} cung cấp kết quả xác thực, ma trận nhầm lẫn, phân bố theo mức rủi ro và cấu hình từng lần chạy. Các chỉ số được định nghĩa trong \file{docs/ml-metrics.md}.
+
+\subsection{Đánh giá truy xuất và bản tóm tắt của Copilot}
 Bộ đánh giá gồm 31 hồ sơ lấy từ tập kiểm thử Sparkov, trong đó có 13 giao dịch gian lận và 18 giao dịch hợp lệ. Các hồ sơ được chọn để bao phủ nhiều tổ hợp mức rủi ro và dấu hiệu cần xác minh. Nhãn gian lận chỉ dùng để chọn mẫu ngoại tuyến. Mô hình sinh và mô hình chấm đều không nhận nhãn này.
 
 Ở lượt đánh giá ngày 10/11/2026, 30 trong 31 bản tóm tắt vượt qua bộ kiểm tra nội dung (96,77\%). RAGAS chấm bốn chỉ số trên 30 bản này. Ca bị chặn vẫn được tính khi báo cáo tỷ lệ tạo bản hợp lệ.
@@ -220,6 +112,8 @@ Context Relevance & 1,00000\\
 \end{tabular*}
 \end{table}
 
+Context Precision Without Reference (0,94275) cho thấy các đoạn được mô hình chấm là hữu ích cho câu trả lời thường đứng cao trong kết quả truy xuất. Context Relevance đạt 1,00000 trên 30 bản được chấm: các đoạn trả về phù hợp với yêu cầu, nhưng để xác định có bỏ sót hướng dẫn cần thiết hay không, cần đối chiếu với tập đoạn chuẩn do chuyên gia xác nhận.
+
 Điểm Faithfulness cho thấy các nhận định trong 30 bản hợp lệ phần lớn có căn cứ từ dữ liệu được cung cấp. Response Relevancy thấp hơn: chỉ số này so sánh yêu cầu đầu vào với câu hỏi được tái dựng từ câu trả lời và chịu ảnh hưởng của cấu trúc hồ sơ dài. Bộ mẫu đã được dùng trong phát triển và chưa có danh sách bước xác minh chuẩn do chuyên gia thẩm định. Vì vậy, điểm số chưa cho biết chuyên viên có nhận đủ hướng dẫn hay tiết kiệm được bao nhiêu thời gian.
 
 Ca bị chặn minh họa một lỗi có ý nghĩa nghiệp vụ: Copilot diễn giải việc đổi danh mục so với giao dịch trước thành lần đầu tài khoản sử dụng danh mục. Sau khi sửa chỉ dẫn, nhóm chạy lại riêng ca này với cùng bằng chứng và tài liệu truy xuất. Bản mới phân biệt đúng hai tình huống và vượt kiểm tra ngay lần sinh đầu. Phép thử lại xác nhận bản sửa trên một ca; tỷ lệ của lượt đánh giá đầy đủ vẫn là 30/31.
@@ -234,6 +128,6 @@ Lượt chạy toàn bộ bộ kiểm thử \file{backend/tests} trên máy phá
 \item \textbf{Quyền xử lý và cập nhật đồng thời.} Thao tác thiếu quyền nhận HTTP~403, còn cập nhật dựa trên phiên bản hồ sơ cũ nhận HTTP~409. Trong ca chuyên viên đã đóng hồ sơ trước khi Copilot trả kết quả, bản tóm tắt vẫn được cập nhật và quyết định đã ghi được giữ nguyên.
 \end{itemize}
 
-Các kết quả trên xác nhận hành vi nghiệp vụ trong điều kiện kiểm thử. Với toàn bộ dịch vụ đang chạy, kịch bản Locust được cấu hình gửi 20 giao dịch/giây trong 60 giây sau 5 giây khởi động. Phép đo cần đối chiếu với mục tiêu p95 tối đa 500~ms là thời gian từ lúc gửi yêu cầu đến lúc PostgreSQL ghi xong kết quả phân luồng. Phản hồi HTTP~202 chỉ xác nhận bước tiếp nhận. Trong lần lập báo cáo này, Docker Engine chưa chạy và chưa có tệp kết quả Locust để đối chiếu, nên chưa đủ bằng chứng xác nhận mục tiêu độ trễ hoặc khả năng chịu tải của bản triển khai.
+Các kết quả trên xác nhận hành vi của các thành phần trong môi trường kiểm thử backend. Nhóm chưa có mã giao dịch kèm nhật ký để đối chiếu trọn chuỗi tiếp nhận, chấm điểm, mở hồ sơ và trả bản tóm tắt trên các dịch vụ chạy cùng nhau. Kịch bản Locust cho luồng chấm điểm được cấu hình gửi 20 giao dịch/giây trong 60 giây sau 5 giây khởi động. Phép đo cần đối chiếu với mục tiêu p95 tối đa 500~ms là thời gian từ lúc gửi yêu cầu đến lúc PostgreSQL ghi xong kết quả phân luồng. Phản hồi HTTP~202 chỉ xác nhận bước tiếp nhận. Trong lần lập báo cáo này, Docker Engine chưa chạy và chưa có tệp kết quả Locust để đối chiếu, nên chưa đủ bằng chứng xác nhận mục tiêu độ trễ hoặc khả năng chịu tải của bản triển khai.
 
-\textit{Nguồn đối chiếu trong kho dự án.} Số liệu ML lấy từ \file{docs/ml-comparisons.md} và \file{artifacts/model-comparison/full_24_feature_comparison.csv}. Cách chọn hồ sơ và kết quả chấm Copilot được ghi tại \file{docs/rag-real-test-dataset.md} và \file{docs/rag-evaluation.md}. Các tình huống lỗi có thể chạy lại trong \file{backend/tests}, đặc biệt ở các tệp \file{test_transactions.py}, \file{test_events.py}, \file{test_reliability.py} và \file{test_cases.py}.
+\textit{Nguồn đối chiếu trong kho dự án.} Cách chọn hồ sơ và kết quả chấm Copilot được ghi tại \file{docs/rag-real-test-dataset.md} và \file{docs/rag-evaluation.md}. Các tình huống lỗi có thể chạy lại trong \file{backend/tests}, đặc biệt ở các tệp \file{test_transactions.py}, \file{test_events.py}, \file{test_reliability.py} và \file{test_cases.py}.

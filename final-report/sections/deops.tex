@@ -1,4 +1,4 @@
-\section{Tự động huấn luyện, đánh giá và deploy}
+\section{Triển khai và vận hành hệ thống}
 \begin{figure*}[tp]
 \centering
 \begin{tikzpicture}[
@@ -32,26 +32,11 @@
 \label{fig:release-pipeline}
 \end{figure*}
 
-\subsection{Kiểm tra pull request và khởi tạo bản phát hành}
-Quy trình kiểm tra chạy khi có yêu cầu hợp nhất thay đổi vào nhánh chính hoặc khi được kích hoạt thủ công. Các bước kiểm tra phiên bản thư viện, phân tích tĩnh, chạy kiểm thử tự động, xác thực cấu hình triển khai và đóng gói giao diện. Kiểm thử tích hợp khởi động các dịch vụ bằng Docker Compose và huấn luyện một mô hình nhỏ từ 30.000 dòng dữ liệu với tối đa 60 vòng trên 2 luồng CPU. Mô hình này phục vụ kiểm tra luồng từ chấm điểm qua API đến giao diện.
+\subsection{Quy trình phát hành}
+Trước khi hợp nhất mã, GitHub Actions kiểm tra mã nguồn, cấu hình triển khai và chạy kiểm thử tích hợp bằng Docker Compose. Khi phát hành, hệ thống đóng gói ứng dụng theo commit và so sánh thay đổi với bản triển khai thành công gần nhất (Hình~\ref{fig:release-pipeline}). Thay đổi giao diện hoặc quy trình hồ sơ có thể dùng lại mô hình hiện hành. Thay đổi dữ liệu, đặc trưng, mã huấn luyện hoặc chấm điểm sẽ kích hoạt huấn luyện trên Cloud Run Jobs. Quy trình cũng cho phép yêu cầu huấn luyện lại thủ công.
 
-Quy trình phát hành chạy tự động khi thay đổi ứng dụng hoặc cấu hình vận hành được hợp nhất vào nhánh chính. Người vận hành cũng có thể chạy thủ công. Hệ thống đóng gói ứng dụng và giao diện, đánh dấu phiên bản rồi lưu trên Google Cloud. Mỗi lần chỉ xử lý một bản phát hành.
-
-\subsection{Khi nào cần huấn luyện mô hình mới?}
-Hệ thống so sánh bản sắp phát hành với bản đã deploy thành công gần nhất. Nếu thay đổi ảnh hưởng đến dữ liệu, đặc trưng, cách huấn luyện hoặc chấm điểm, hệ thống sẽ huấn luyện mô hình mới. Hệ thống cũng huấn luyện khi chưa có mô hình đang chạy, khi thiếu bản để đối chiếu hoặc khi người vận hành yêu cầu.
-
-Nếu thay đổi chỉ liên quan đến giao diện hoặc xử lý hồ sơ, hệ thống deploy ứng dụng với mô hình hiện tại. Hình~\ref{fig:release-pipeline} chỉ rõ hai điểm có thể dừng quy trình. Mô hình mới trượt tiêu chí thì dừng trước deploy. Bản đã deploy nhưng kiểm tra thất bại thì rollback về bản trước.
-
-
-
-\subsection{Huấn luyện và đánh giá mô hình mới}
-Hệ thống chạy huấn luyện LightGBM trên Google Cloud bằng dữ liệu Sparkov. Tập train dùng để học mô hình. Tập validation dùng để chọn thời điểm dừng huấn luyện và chốt hai ngưỡng phân luồng theo top 4\% cho Medium và High gộp chung, và top 0,5\% cho High. Hệ thống lưu mô hình, ngưỡng và số liệu huấn luyện theo phiên bản.
-
-Sau đó, hệ thống chấm toàn bộ tập test với hai ngưỡng đã chốt. Nếu đã có mô hình đang chạy, hệ thống đối chiếu kết quả của hai phiên bản trên cùng tập test.
-
-\subsection{Tiêu chí ML để được deploy}
+\textit{Huấn luyện và quyết định phát hành.} Mô hình ứng viên được đánh giá ở các ngưỡng đã cố định theo mục IV.A. Lần phát hành đầu xét các ngưỡng tuyệt đối trong Bảng~\ref{tab:ml-release-criteria}. Từ lần sau, nhóm chấm thêm mô hình đang chạy trên cùng tập kiểm thử để xét các tiêu chí so sánh. Nếu một điều kiện áp dụng không đạt, quy trình lưu báo cáo và dừng trước khi triển khai.
 \label{sec:ml-release-gate}
-Mô hình mới phải đạt mọi điều kiện áp dụng trong Bảng~\ref{tab:ml-release-criteria}. Lần deploy đầu tiên xét các ngưỡng cố định. Khi đã có mô hình đang chạy, hệ thống xét thêm các điều kiện so sánh. Nếu trượt bất kỳ điều kiện nào, hệ thống dừng deploy và lưu kết quả để người vận hành xem lại.
 
 \begin{table}[!ht]\centering\footnotesize
 \caption{Tiêu chí chấp nhận mô hình mới trên tập test.}
@@ -66,16 +51,38 @@ Cảnh báo sai trên 1.000 giao dịch & --- & Tăng tối đa 10\%\\\bottomrul
 \end{tabularx}
 \end{table}
 
-Ví dụ, nếu mô hình đang chạy có Recall@Top1\% là 90\%, mô hình mới phải đạt ít nhất 88\%. Đây là tiêu chí phát hành của FraudTriage. AP, Precision và F1 được báo cáo để theo dõi chất lượng.
+Giao diện được triển khai lên Firebase Hosting. Trên máy ảo Google Cloud, quy trình sao lưu cơ sở dữ liệu và cấu hình, đối chiếu checksum của mô hình rồi khởi động các dịch vụ từ image đã chọn. Sau đó, một giao dịch thử kiểm tra đường tiếp nhận và chấm điểm; quy trình kiểm tra thêm bản tóm tắt khi Copilot được bật và kiểm tra phản hồi HTTPS trước khi ghi nhận bản phát hành.
 
-\subsection{Deploy, kiểm tra và rollback}
-Hệ thống cập nhật giao diện trên Firebase Hosting và ứng dụng trên máy ảo Google Cloud. Trước khi cập nhật máy ảo, hệ thống sao lưu cơ sở dữ liệu và cấu hình của bản đang chạy, kiểm tra tính toàn vẹn của mô hình được chọn, rồi khởi động ứng dụng với phiên bản đó.
+Ngày 23/11/2026, \href{https://github.com/phantri2722/FraudTriage/actions/runs/45144904011}{lượt phát hành 45144904011} tại commit \texttt{b5a3fc0} hoàn tất cả ba job đóng gói, huấn luyện và triển khai. Phiên bản mô hình được ghi trong tài liệu so sánh của lượt này là \file{lightgbm-recall-3ca31e006fc1}. \href{https://github.com/phantri2722/FraudTriage/actions/runs/45144904011/job/137595235096}{Nhật ký triển khai} ghi nhận giao dịch thử qua các bước tiếp nhận, gửi lại, phát hiện xung đột, loại nhãn khỏi đầu vào và lưu bền vững kết quả chấm điểm.
 
-Sau deploy, hệ thống gửi giao dịch thử để kiểm tra tiếp nhận, chấm điểm và xử lý yêu cầu gửi lặp. Nếu Copilot hoạt động, hệ thống kiểm tra thêm Case Brief. Hệ thống cũng kiểm tra ứng dụng có phản hồi qua HTTPS. Khi các bước kiểm tra đạt, hệ thống ghi nhận phiên bản ứng dụng và mô hình đang chạy.
+\subsection{Giám sát và cảnh báo}
+Khi bật profile monitoring, Prometheus nạp các quy tắc trong \file{deploy/monitoring-alerts.yml}. Bảng~\ref{tab:ops-alerts} nêu thời điểm người trực cần can thiệp và bằng chứng cần kiểm tra đầu tiên.
 
-Nếu deploy trên máy ảo thất bại, hệ thống lưu thông tin lỗi và thực hiện rollback về ứng dụng, cấu hình và mô hình trước đó khi có bản sao. Việc khôi phục cơ sở dữ liệu hoặc phiên bản giao diện trên Firebase Hosting cần được xử lý riêng.
+\begin{table}[!ht]
+\centering\footnotesize
+\caption{Hai cảnh báo vận hành và bước kiểm tra đầu tiên.}
+\label{tab:ops-alerts}
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\columnwidth}{@{}p{0.21\columnwidth}YY@{}}
+\toprule
+Tín hiệu & Điều kiện cảnh báo & Kiểm tra đầu tiên\\
+\midrule
+Outbox tồn & Sự kiện chờ lâu nhất quá 60 giây, liên tục 5 phút. & Xem publisher của dịch vụ phát cảnh báo và kết nối tới RabbitMQ.\\
+Độ trễ chấm điểm & Cửa sổ 7 ngày có ít nhất 100 dự đoán và p95 trên 500 ms; điều kiện duy trì 10 phút. & Đối chiếu lưu lượng gần đây với số thông điệp tồn, trạng thái worker và độ trễ cơ sở dữ liệu.\\
+\bottomrule
+\end{tabularx}
+\end{table}
 
-\subsection{Thông tin cần lưu để tái lập}
-Để chạy lại thí nghiệm ML, cần lưu commit, phiên bản môi trường, hash dữ liệu, cách chia tập, quy tắc tạo đặc trưng, tham số huấn luyện, seed, checksum mô hình, ngưỡng phân luồng và cấu hình phần cứng. Với RAG cần lưu thêm phiên bản playbook và chỉ mục, cấu hình truy xuất, prompt, mô hình sinh và mô hình chấm, dữ liệu của lần chạy và tập mẫu đánh giá.
+\file{FraudScoringLatencyHigh} phản ánh độ trễ chấm điểm trên lưu lượng đã ghi nhận trong bảy ngày. Phép thử Locust ở mục IV.C đo từ lúc gửi yêu cầu đến lúc PostgreSQL lưu kết quả phân luồng ở tải xác định là 20 giao dịch/giây.
 
-Để tái lập đầy đủ một thí nghiệm, cần lưu dữ liệu, mô hình, cấu hình và kết quả cùng thông tin môi trường chạy. Với dữ liệu có thể chứa thông tin nhạy cảm, quyền truy cập bộ tái lập phải được quản lý theo vai trò và mục đích sử dụng.
+\subsection{Xử lý sự cố và phục hồi}
+\textit{Quy trình xử lý outbox bị tồn.} Khi nhận \file{FraudOutboxStalled}, người trực xác định dịch vụ phát cảnh báo và theo dõi \file{fraud_outbox_oldest_seconds}. Tiếp đó, kiểm tra nhật ký publisher để tìm lỗi kết nối hoặc lỗi xác nhận gửi từ RabbitMQ. Chạy \file{deploy/queue_status.py} trong container để xem số thông điệp chờ và số consumer ở các hàng đợi chính, thử lại và hàng đợi lỗi. Outbox có thể còn bản ghi chờ ngay cả khi hàng đợi RabbitMQ trống: publisher có thể chưa chuyển được sự kiện sang broker.
+
+Sau khi khôi phục kết nối hoặc publisher, người trực kiểm tra bản ghi outbox tồn lâu nhất đã được đánh dấu gửi, tuổi sự kiện chờ giảm xuống dưới ngưỡng và cảnh báo trở về trạng thái bình thường. Cuối cùng, tra mã giao dịch liên quan để xác nhận dịch vụ nhận đã cập nhật trạng thái nghiệp vụ. Nếu thông điệp nằm ở hàng đợi lỗi, đối chiếu mã sự kiện và trạng thái giao dịch trước khi phát lại. Đây là quy trình xử lý theo \file{docs/operations.md}; lượt phát hành dẫn ở trên chỉ xác nhận các bước kiểm tra sau triển khai.
+
+\textit{Quay về bản trước.} Nếu kiểm tra sau triển khai trên máy ảo thất bại, quy trình lưu thông tin lỗi và khôi phục ứng dụng, cấu hình và mô hình trước đó khi có bản sao. Khôi phục dữ liệu PostgreSQL từ bản sao lưu và hoàn tác phiên bản giao diện trên Firebase Hosting là hai thao tác riêng.
+
+\subsection{Bằng chứng tái lập}
+Với LightGBM (24), \file{ml/notebooks/lightgbm-24.ipynb} là notebook thực nghiệm và \file{artifacts/lightgbm-24/benchmark_report.json} là kết quả tương ứng. Tệp JSON lưu SHA-256 của hai tệp dữ liệu, phiên bản LightGBM 4.6.0, danh sách 24 đặc trưng, tham số của cấu hình số 1, 600 cây đã huấn luyện, hai ngưỡng phân luồng và kết quả kiểm thử. Khi chạy lại, có thể đối chiếu mã băm trước, rồi so sánh số giao dịch gian lận tìm được ở cùng ngân sách 18.252 lượt kiểm tra với kết quả tại mục IV.A.
+
+Với RAG, lượt ngày 10/11/2026 dùng bộ 31 hồ sơ cố định trong \file{evaluation/datasets/real_test_31.json} và kết quả truy xuất đã lưu của phiên bản \file{checklist-applicability-coverage-v7}. Tài liệu \file{docs/rag-evaluation.md} ghi cách dùng lại ngữ cảnh truy xuất và chấm lại các bản tóm tắt đã lưu. Khi đối chiếu với mục IV.B, mẫu số của bước kiểm tra nội dung là 31, còn bốn điểm RAGAS được tính trên 30 bản hợp lệ.
