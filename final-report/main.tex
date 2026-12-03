@@ -1,0 +1,76 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage[utf8]{inputenc}
+\usepackage[vietnamese]{babel}
+\IfFileExists{references.bib}{
+  \usepackage[backend=biber, style=numeric]{biblatex}
+  \addbibresource{references.bib}
+}{}
+\usepackage{booktabs}
+\usepackage{adjustbox}
+\usepackage{threeparttable}
+\usepackage[hidelinks]{hyperref}
+\usepackage[T5]{fontenc}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{tabularx}
+\usepackage{etoolbox}
+\patchcmd{\section}{\scshape}{\bfseries}{}{\errmessage{Cannot set section font}}
+\patchcmd{\subsection}{\itshape}{\bfseries}{}{\errmessage{Cannot set subsection font}}
+
+\newcommand{\heading}[2]{\section*{#1}\subsection*{#2}}
+\newcommand{\sub}[1]{\subsection*{#1}}
+\newcommand{\ev}[1]{\par\smallskip{\footnotesize #1\par}}
+\let\file\nolinkurl
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\NewDocumentEnvironment{grid}{m +b}
+  {\par\noindent\begin{adjustbox}{max width=\linewidth}%
+   \begin{tabularx}{\textwidth}{#1}#2\end{tabularx}\end{adjustbox}\par}
+  {}
+
+\begin{document}
+
+\title{FraudTriage -- Đánh giá rủi ro gian lận giao dịch thẻ và hỗ trợ điều tra bằng học máy và mô hình ngôn ngữ}
+
+% Combined all authors into one \author block using \and
+\author{
+\IEEEauthorblockN{1\textsuperscript{st} Vũ Đức Duy}
+\IEEEauthorblockA{\textit{Ngành Khoa học máy tính} \\
+\textit{Trường Đại học Công nghệ - ĐHQGHN}\\
+Hà Nội, Việt Nam}
+\and
+\IEEEauthorblockN{2\textsuperscript{nd} Phan Trần Quang Trí}
+\IEEEauthorblockA{\textit{Ngành Khoa học máy tính} \\
+\textit{Trường Đại học Công nghệ - ĐHQGHN}\\
+Hà Nội, Việt Nam}
+\and
+\IEEEauthorblockN{3\textsuperscript{rd} Đào Văn Đà}
+\IEEEauthorblockA{\textit{Ngành Khoa học máy tính} \\
+\textit{Trường Đại học Công nghệ - ĐHQGHN}\\
+Hà Nội, Việt Nam}
+\and
+\IEEEauthorblockN{4\textsuperscript{th} Nguyễn Trung Kiên}
+\IEEEauthorblockA{\textit{Ngành Khoa học máy tính} \\
+\textit{Trường Đại học Công nghệ - ĐHQGHN}\\
+Hà Nội, Việt Nam}
+}
+
+\maketitle
+
+\input{sections/abstract}
+\input{sections/problem}
+\input{sections/architecture}
+\input{sections/implementation}
+\input{sections/evaluation}
+\input{sections/deops}
+\input{sections/discussion}
+
+\IfFileExists{references.bib}{\printbibliography}{}
+
+\end{document}

@@ -1,0 +1,95 @@
+% \section{Kiến trúc hệ thống}
+
+% FraudTriage xử lý giao dịch theo kiến trúc hướng sự kiện. Hình~\ref{fig:fraudtriage-architecture} thể hiện bốn dịch vụ nghiệp vụ và hai điểm tương tác với hệ thống.
+
+% \begin{figure}[!ht]
+%     \centering
+%     \begin{tikzpicture}[
+%         box/.style={draw, rounded corners=2pt, align=center, text width=29mm,
+%                     minimum height=8mm, font=\footnotesize},
+%         broker/.style={box, fill=teal!10, text width=69mm},
+%         flow/.style={-{Stealth}, semithick},
+%         both/.style={{Stealth}-{Stealth}, semithick}]
+%         \node[box] (sim) at (0,0) {Trình mô phỏng};
+%         \node[box] (score) at (4,0) {Dịch vụ chấm điểm};
+%         \node[box] (api) at (0,-1.15) {API tiếp nhận};
+%         \node[broker] (mq) at (2,-2.1) {\textbf{RabbitMQ}};
+%         \node[box] (cases) at (0,-3.15) {Dịch vụ hồ sơ};
+%         \node[box] (copilot) at (4,-3.15) {Copilot};
+%         \node[box] (ui) at (0,-4.35) {Giao diện điều tra};
+%         \node[box] (kb) at (4,-4.35) {Sổ tay điều tra\\và mô hình ngôn ngữ};
+%         \draw[flow] (sim) -- node[right,font=\scriptsize]{HTTP} (api);
+%         \draw[flow] (api) -- (api |- mq.north);
+%         \draw[both] (score) -- node[right,align=left,font=\scriptsize]{Giao dịch\\và kết quả} (score |- mq.north);
+%         \draw[both] (cases) -- (cases |- mq.south);
+%         \draw[both] (copilot) -- (copilot |- mq.south);
+%         \draw[both] (ui) -- node[right,font=\scriptsize]{API} (cases);
+%         \draw[both] (copilot) -- (kb);
+%     \end{tikzpicture}
+%     \caption{Các dịch vụ trao đổi sự kiện qua RabbitMQ.}
+%     \label{fig:fraudtriage-architecture}
+% \end{figure}
+
+% API tiếp nhận kiểm tra giao dịch từ trình mô phỏng, lưu giao dịch vào PostgreSQL rồi xác nhận đã nhận. Qua RabbitMQ, dịch vụ chấm điểm nhận giao dịch, tính điểm rủi ro và công bố kết quả phân luồng. Dịch vụ hồ sơ dùng kết quả này để đưa giao dịch rủi ro trung bình hoặc cao vào hàng đợi của chuyên viên.
+
+% Khi có yêu cầu tạo bản tóm tắt, Copilot nhận yêu cầu qua một hàng đợi riêng, tra cứu sổ tay điều tra và dùng mô hình ngôn ngữ để tổng hợp các bước xác minh có dẫn nguồn. Kết quả được gửi lại cho dịch vụ hồ sơ. Trong lúc chờ, chuyên viên vẫn có thể xem giao dịch và ghi nhận quyết định trên giao diện điều tra.
+
+\section{Kiến trúc và các lựa chọn thiết kế}
+\subsection{Luồng xử lý hướng sự kiện}
+\begin{figure*}[!t]
+\centering
+\begin{tikzpicture}[
+  card/.style={draw=black!48,fill=black!3,rounded corners=3pt,
+    text width=4.25cm,minimum height=2.5cm,inner xsep=3pt,
+    align=center,font=\small},
+  scoring/.style={card,draw=black!75,fill=black!10,line width=0.8pt},
+  link/.style={draw=black!80,line width=0.75pt},
+  event/.style={link,-{Latex[length=2.2mm]},dashed},
+  api/.style={link,{Latex[length=2.2mm]}-{Latex[length=2.2mm]}},
+  legend/.style={anchor=west,font=\footnotesize,align=left}
+]
+\node[card] (intake) at (0,0) {
+  \textbf{Tiếp nhận giao dịch}\\[3pt]
+  Kiểm tra và lưu\\Xác nhận tiếp nhận};
+\node[scoring] (score) at (5.45,0) {
+  \textbf{Chấm điểm rủi ro}\\[3pt]
+  LightGBM};
+\node[card] (cases) at (10.9,0) {
+  \textbf{Phân luồng hồ sơ}\\[3pt]
+  Medium/High: mở hồ sơ\\
+  Low: lưu kết quả\\
+  Lỗi: hồ sơ ngoại lệ};
+
+\node[card] (dashboard) at (5.45,-3.85) {
+  \textbf{Dashboard điều tra}\\[3pt]
+  Chuyên viên xem hồ sơ\\và ghi quyết định};
+\node[card] (copilot) at (10.9,-3.85) {
+  \textbf{Tạo Case Brief}\\[3pt]
+  Copilot tra cứu playbook\\và tóm tắt kèm nguồn};
+
+\draw[event] (intake) -- (score);
+\draw[event] (score) -- (cases);
+\draw[api] ([xshift=-12mm]cases.south) -- ++(0,-6mm) -| (dashboard.north);
+\draw[event] ([xshift=-4mm]cases.south) -- ([xshift=-4mm]copilot.north);
+\draw[event] ([xshift=10mm]copilot.north) -- ([xshift=10mm]cases.south);
+
+\draw[event] (-2,-3.60) -- (-1.27,-3.60)
+  node[legend] {Sự kiện qua RabbitMQ};
+\draw[api] (-2,-4.10) -- (-1.27,-4.10)
+  node[legend] {Tra cứu và cập nhật qua API};
+\node[fill=black!6,rounded corners=3pt,minimum width=15.35cm,
+  minimum height=0.75cm,align=center,font=\small] at (5.45,-5.75)
+  {\textbf{PostgreSQL}\quad Mỗi dịch vụ sở hữu schema và bảng sự kiện riêng};
+\end{tikzpicture}
+\caption{Luồng xử lý từ tiếp nhận giao dịch đến điều tra. Chuyên viên có thể xử lý hồ sơ trong khi Copilot tạo Case Brief.}
+\label{fig:architecture}
+\end{figure*}
+
+Hình~\ref{fig:architecture} đọc từ bước tiếp nhận ở góc trên bên trái. LightGBM chấm điểm để xác định giao dịch nào cần mở hồ sơ. Mũi tên nét đứt chỉ sự kiện qua RabbitMQ, còn mũi tên nét liền chỉ thao tác tra cứu và cập nhật qua API. Bốn dịch vụ chạy trong các container riêng và ghi dữ liệu vào các schema PostgreSQL do từng dịch vụ sở hữu.
+
+Các dịch vụ phát sự kiện khi tiếp nhận giao dịch, trả kết quả chấm điểm, yêu cầu tạo brief và trả kết quả brief. Dịch vụ hồ sơ và API tra cứu cập nhật trạng thái theo sự kiện. Giao diện hiển thị trạng thái chờ từ lúc giao dịch được tiếp nhận đến khi có kết quả.
+
+\subsection{Tính nhất quán và phục hồi}
+Transactional outbox lưu thay đổi nghiệp vụ và sự kiện tương ứng trong cùng một giao dịch cơ sở dữ liệu. Sau khi giao dịch được commit, publisher đọc sự kiện từ outbox và gửi đến broker. Broker có thể giao lại cùng một thông điệp, nên consumer dùng inbox hoặc dấu đã xử lý để tránh áp dụng thay đổi hai lần. Consumer chỉ gửi ACK sau khi kết quả đã được commit. Nhờ vậy, hệ thống có thể hoạt động với cơ chế giao thông điệp ít nhất một lần.
+
+Khi gặp lỗi, hệ thống giới hạn số lần thử lại và tăng dần thời gian chờ giữa các lần thử. Nếu đã hết số lần thử mà vẫn thất bại, thông điệp được đưa vào hàng đợi lỗi (dead-letter queue) để kiểm tra và xử lý sau.

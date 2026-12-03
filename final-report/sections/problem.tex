@@ -1,0 +1,31 @@
+\section{Bài toán và các yêu cầu chính}
+    \subsection{Vấn đề cần giải quyết}
+    Trong luồng giao dịch lớn, chuyên viên không thể kiểm tra thủ công mọi giao dịch. Khi đó, họ có thể bỏ sót các giao dịch đáng ngờ khiến gian lận không được phát hiện dẫn đến các thiệt hại không thể kiểm soát. Các thử nghiệm trước đây đã chứng minh ứng dụng các mô hình Học máy có thể làm giảm thiểu được các thiệt hại do không phát hiện kịp thời các giao dịch gian lận, tuy nhiên, khi các giao dịch này cảnh báo sai quá nhiều làm mất thời gian xác định các giao dịch hợp lệ, từ đó dẫn đến bỏ sót các giao dịch lừa đảo.
+
+    Hệ thống FraudTriage được tạo ra nhằm giải quyết các vấn đề trên với đầu ra là phục vụ người dùng một quy trình: tiếp nhận, chấm điểm, phân luồng, tạo hồ sơ, hỗ trợ điều tra và lưu quyết định.
+
+    Mục tiêu của hệ thống bao gồm: (i) uu tiên giao dịch cần điều tra. Mô hình học máy chấm điểm rủi ro cho từng giao dịch và đưa các giao dịch có rủi ro trung bình hoặc cao vào hàng đợi xem xét. Mục tiêu là phát hiện được nhiều giao dịch gian lận hơn trong giới hạn năng lực điều tra, đồng thời hạn chế cảnh báo sai; (ii) rút ngắn thời gian đánh giá hồ sơ. Copilot tổng hợp dữ liệu giao dịch, tín hiệu rủi ro và hướng dẫn nghiệp vụ thành bản tóm tắt hồ sơ và danh sách bước xác minh, giúp chuyên viên hiểu vì sao giao dịch được đưa vào hàng đợi và biết cần kiểm tra gì tiếp theo; (iii) hỗ trợ chuyên viên ra quyết định có căn cứ. Chuyên viên xác minh thông tin, ghi nhận nhận định và quyết định cách xử lý hoặc chuyển cấp hồ sơ. Hệ thống lưu lại quá trình này để có thể truy vết và theo dõi chất lượng xử lý.
+    
+    \subsection{Phạm vi nghiệp vụ và người sử dụng}
+    Khi nói đến các giao dịch gian lận, ta cần phân biệt giữa các giao dịch thanh toán do bị đánh cắp thẻ và các giao dịch thanh toán do bị lừa đảo. Các giao dịch thanh toán do bị đánh cắp thẻ là hành vi gian lận không ủy quyền, xảy ra khi kẻ gian lấy cắp thông tin hoặc thẻ vật lý của bạn để tự ý thanh toán mà bạn không hề hay biết, do đó bạn rất dễ được ngân hàng hoàn tiền nếu báo khóa thẻ kịp thời; ngược lại, các giao dịch thanh toán do bị lừa đảo là gian lận có ủy quyền, tức là chính bạn bị kẻ gian thao túng tâm lý nên đã tự tay thực hiện lệnh chuyển tiền và xác thực giao dịch bằng mật khẩu hay mã OTP của mình, khiến việc lấy lại tiền từ ngân hàng trở nên cực kỳ khó khăn. Do giới hạn về dữ liệu, FraudTriage sẽ tập trung chủ yếu vào các giao dịch gian lận không ủy quyền. 
+    
+    Ứng dụng là môi trường mô phỏng điều tra. Hệ thống không tự chặn thanh toán, khóa tài khoản hoặc hoàn tiền. Chuyên viên \textit{Analyst} nhận và xử lý hồ sơ; \textit{Lead} có quyền cao hơn trong quy trình chuyển cấp và một số thao tác quản trị. Simulator và công cụ tự động dùng API key để gửi giao dịch hoặc kiểm tra hệ thống.
+    
+    Điểm rủi ro cao là tín hiệu cần kiểm tra, không phải kết luận gian lận. Case Brief là nội dung hỗ trợ đọc và thực hiện checklist, không có thẩm quyền thay đổi score hoặc đóng hồ sơ.
+    
+    \subsection{Phạm vi đánh giá}
+    Đánh giá học máy sử dụng tập dữ liệu giao dịch mô phỏng, được chia theo thời gian thành các tập huấn luyện, xác thực và kiểm thử. RAGAS đo chất lượng bản tóm tắt hồ sơ trên 31 tình huống điều tra. Kiểm thử phần mềm bao gồm chức năng nghiệp vụ, quyền truy cập, xử lý sự kiện, tính nhất quán đặc trưng và hành vi giao diện. Kết quả mô hình thể hiện hiệu quả trên tập dữ liệu và cấu hình được đánh giá và khả năng đáp ứng tải lớn.
+
+    \subsection{Các yêu cầu chính}
+    \begin{itemize}
+        \item \textbf{FR-01. Tiếp nhận và kiểm tra dữ liệu.} Hệ thống tiếp nhận giao dịch từ bộ dữ liệu hoặc trình mô phỏng, kiểm tra cấu trúc bản ghi, kiểu dữ liệu, trường bắt buộc và tính hợp lệ của các giá trị trước khi chấm điểm.
+        \item \textbf{FR-02. Chấm điểm rủi ro.} Với mỗi giao dịch hợp lệ, hệ thống dùng mô hình học máy do nhóm huấn luyện để tính điểm rủi ro phục vụ phân loại và xếp hạng, đồng thời ghi nhận phiên bản mô hình.
+        \item \textbf{FR-03. Phân luồng giao dịch.} Hệ thống áp dụng các ngưỡng điểm đã cấu hình để ghi nhận giao dịch rủi ro thấp, mở hồ sơ cho giao dịch rủi ro trung bình và ưu tiên hồ sơ rủi ro cao trong hàng đợi điều tra.
+        \item \textbf{FR-04. Hiển thị hồ sơ điều tra.} Bảng điều khiển hiển thị hàng đợi theo mức ưu tiên. Khi mở một hồ sơ, chuyên viên xem được dữ liệu giao dịch, điểm rủi ro, các dấu hiệu cần kiểm tra và trạng thái xử lý.
+        \item \textbf{FR-05. Hỗ trợ xác minh.} Copilot kết hợp mô hình ngôn ngữ với việc truy xuất tài liệu nghiệp vụ để tạo bản tóm tắt và danh sách bước xác minh. Bản tóm tắt phải bám sát dữ liệu hồ sơ, còn các bước xác minh phải dẫn nguồn từ tài liệu.
+        \item \textbf{FR-06. Ghi nhận quyết định.} Chuyên viên có thể ghi nhận nhận định, đánh dấu hồ sơ cần điều tra thêm, xác nhận kết quả xử lý mô phỏng hoặc chuyển cấp. Hệ thống lưu quyết định và phản hồi của chuyên viên.
+        \item \textbf{FR-07. Xử lý ngoại lệ.} Giao dịch có dữ liệu không hợp lệ hoặc chấm điểm thất bại phải được đưa vào luồng ngoại lệ. Nếu thiếu bằng chứng, Copilot phải nêu rõ thông tin còn thiếu. Nếu dịch vụ tạo bản tóm tắt gặp lỗi, kết quả chấm điểm và phân luồng vẫn được giữ lại.
+        \item \textbf{FR-08. Truy vết hồ sơ.} Từ mã giao dịch, người có thẩm quyền phải tra lại được phiên bản dữ liệu, mô hình và cấu hình đã dùng, điểm rủi ro, kết quả phân luồng, nguồn của bản tóm tắt và lịch sử thao tác.
+        \item \textbf{FR-09. Bảo vệ dữ liệu và kiểm soát truy cập.} Hệ thống phải xác thực người dùng, phân quyền theo vai trò, bảo vệ khóa API và hạn chế thông tin định danh trong nhật ký cũng như trong dữ liệu gửi tới mô hình ngôn ngữ.
+        \item \textbf{FR-10. Giám sát vận hành.} Hệ thống phải thu thập số liệu về chất lượng và phân bố dữ liệu, kết quả dự đoán, lượng hồ sơ cần xem xét, độ trễ và lỗi dịch vụ để phục vụ giám sát và phân tích sự cố.
+    \end{itemize}
