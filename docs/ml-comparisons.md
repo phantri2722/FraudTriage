@@ -10,6 +10,8 @@ Cutoffs are set on validation and stay fixed on test. The original CatBoost targ
 
 The six Kaggle notebooks selected their configurations on validation before scoring the test set. The prior CatBoost and XGBoost notebooks used fixed settings. A dash indicates a value unavailable in the recorded report. Fraud amounts show the face value of fraudulent transactions. Sparkov has already informed model selection, so a fresh labeled period is needed to estimate future performance.
 
+For new Kaggle runs, attach Sparkov at `/kaggle/input/phantranquangtri/fraud-datasets`. Each training notebook writes `benchmark_report.json`, `validation_trials.csv`, and `test_tiers.csv` to `/kaggle/working/<model>/`. The JSON schema `fraudtriage-sparkov-kaggle-v2` uses `selected` for the validation result and cutoffs, and `test.metrics` and `test.tiers` for the test results. Rates use a 0–1 scale.
+
 ## Validation results
 
 The Kaggle rows show the selected configuration. The 24-feature LightGBM and 59-feature CatBoost validation values come from the Colab reproductions. The release report independently verifies their test metrics.
@@ -155,7 +157,7 @@ The current LightGBM routed 1,688 frauds to High with 11 legitimate alerts. Medi
 | LightGBM (73) | — | — |
 | CatBoost (59) | — | — |
 
-The six Kaggle reports time the selected fit and scoring on the feature matrix. These times exclude feature engineering and describe the recorded runtime. The earlier release and Colab reports used here do not provide comparable timings. [Kaggle comparison notebook](../ml/notebooks/model-comparison-24-features-kaggle.ipynb)
+The six Kaggle reports time the selected fit and scoring on the feature matrix. These times exclude feature engineering and describe the recorded runtime. The earlier release and Colab reports used here do not provide comparable timings. The training notebooks now export the additional ranking, routing, and tier metrics. The tables use the results available from completed runs.
 
 ## Medium queue replay
 
