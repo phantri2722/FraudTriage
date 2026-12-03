@@ -1,0 +1,88 @@
+\section{Triển khai và vận hành hệ thống}
+\begin{figure*}[tp]
+\centering
+\begin{tikzpicture}[
+  stage box/.style={draw=black!50,fill=black!4,rounded corners=3pt,
+    text width=4.05cm,minimum height=1.15cm,align=center,font=\small},
+  decision box/.style={stage box,draw=black!75,fill=black!10,line width=.8pt},
+  flow/.style={-{Latex[length=2.2mm]},draw=black!80,line width=.75pt},
+  branch/.style={font=\scriptsize,inner sep=1pt}
+]
+\node[stage box] (build) at (0,0) {\textbf{Chuẩn bị bản mới}\\Đóng gói ứng dụng};
+\node[decision box] (plan) at (5.6,0) {\textbf{Cần mô hình mới?}};
+\node[stage box] (reuse) at (11.2,0) {\textbf{Giữ mô hình hiện tại}};
+\node[stage box] (train) at (5.6,-1.85) {\textbf{Huấn luyện}\\Đánh giá trên tập test};
+\node[decision box] (gate) at (5.6,-3.45) {\textbf{Đạt tiêu chí ML?}};
+\node[stage box] (stop) at (0,-3.45) {\textbf{Dừng deploy}\\Lưu kết quả đánh giá};
+\node[stage box] (release) at (11.2,-3.45) {\textbf{Deploy}\\Kiểm tra bản mới};
+\node[stage box] (rollback) at (5.6,-5.55) {\textbf{Rollback}\\Quay về bản trước};
+\node[stage box] (promote) at (11.2,-5.55) {\textbf{Ghi nhận bản mới}};
+\draw[flow] (build) -- (plan);
+\draw[flow] (plan) -- node[branch,above] {Không} (reuse);
+\draw[flow] (plan) -- node[branch,right] {Có} (train);
+\draw[flow] (train) -- (gate);
+\draw[flow] (reuse) -- (release);
+\draw[flow] (gate) -- node[branch,above] {Không đạt} (stop);
+\draw[flow] (gate) -- node[branch,above] {Đạt} (release);
+\draw[flow] (release) -- node[branch,right] {Đạt} (promote);
+\draw[flow] ([xshift=-11mm]release.south) -- ++(0,-.45)
+  -| node[branch,above,pos=.25] {Lỗi trên máy ảo} (rollback.north);
+\end{tikzpicture}
+\caption{Quy trình huấn luyện, đánh giá, deploy và rollback.}
+\label{fig:release-pipeline}
+\end{figure*}
+
+\subsection{Quy trình phát hành}
+Trước khi hợp nhất mã, GitHub Actions kiểm tra mã nguồn, cấu hình triển khai và chạy kiểm thử tích hợp bằng Docker Compose. Khi phát hành, hệ thống đóng gói ứng dụng theo commit và so sánh thay đổi với bản triển khai thành công gần nhất (Hình~\ref{fig:release-pipeline}). Thay đổi giao diện hoặc quy trình hồ sơ có thể dùng lại mô hình hiện hành. Thay đổi dữ liệu, đặc trưng, mã huấn luyện hoặc chấm điểm sẽ kích hoạt huấn luyện trên Cloud Run Jobs. Quy trình cũng cho phép yêu cầu huấn luyện lại thủ công.
+
+\textit{Huấn luyện và quyết định phát hành.} Mô hình ứng viên được đánh giá ở các ngưỡng đã cố định theo mục IV.A. Lần phát hành đầu xét các ngưỡng tuyệt đối trong Bảng~\ref{tab:ml-release-criteria}. Từ lần sau, nhóm chấm thêm mô hình đang chạy trên cùng tập kiểm thử để xét các tiêu chí so sánh. Nếu một điều kiện áp dụng không đạt, quy trình lưu báo cáo và dừng trước khi triển khai.
+\label{sec:ml-release-gate}
+
+\begin{table}[!ht]\centering\footnotesize
+\caption{Tiêu chí chấp nhận mô hình mới trên tập test.}
+\label{tab:ml-release-criteria}
+\begin{tabularx}{\columnwidth}{@{}Y l Y@{}}\toprule
+Chỉ số & Ngưỡng cố định & So với mô hình đang chạy\\\midrule
+PR-AUC & Ít nhất 0,70 & Bằng hoặc cao hơn\\
+Recall@Top1\% & Ít nhất 85\% & Giảm tối đa 2 điểm phần trăm\\
+Recall của Medium và High & Ít nhất 95\% & Giảm tối đa 1 điểm phần trăm\\
+Tỷ lệ giao dịch vào hàng đợi Medium và High & Tối đa 5\% & ---\\
+Cảnh báo sai trên 1.000 giao dịch & --- & Tăng tối đa 10\%\\\bottomrule
+\end{tabularx}
+\end{table}
+
+Giao diện được triển khai lên Firebase Hosting. Trên máy ảo Google Cloud, quy trình sao lưu cơ sở dữ liệu và cấu hình, đối chiếu checksum của mô hình rồi khởi động các dịch vụ từ image đã chọn. Sau đó, một giao dịch thử kiểm tra đường tiếp nhận và chấm điểm; quy trình kiểm tra thêm bản tóm tắt khi Copilot được bật và kiểm tra phản hồi HTTPS trước khi ghi nhận bản phát hành.
+
+Ngày 23/11/2026, \href{https://github.com/phantri2722/FraudTriage/actions/runs/45144904011}{lượt phát hành 45144904011} tại commit \texttt{b5a3fc0} hoàn tất cả ba job đóng gói, huấn luyện và triển khai. Phiên bản mô hình được ghi trong tài liệu so sánh của lượt này là \file{lightgbm-recall-3ca31e006fc1}. \href{https://github.com/phantri2722/FraudTriage/actions/runs/45144904011/job/137595235096}{Nhật ký triển khai} ghi nhận giao dịch thử qua các bước tiếp nhận, gửi lại, phát hiện xung đột, loại nhãn khỏi đầu vào và lưu bền vững kết quả chấm điểm.
+
+\subsection{Giám sát và cảnh báo}
+Khi bật profile monitoring, Prometheus nạp các quy tắc trong \file{deploy/monitoring-alerts.yml}. Bảng~\ref{tab:ops-alerts} nêu thời điểm người trực cần can thiệp và bằng chứng cần kiểm tra đầu tiên.
+
+\begin{table}[!ht]
+\centering\footnotesize
+\caption{Hai cảnh báo vận hành và bước kiểm tra đầu tiên.}
+\label{tab:ops-alerts}
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\columnwidth}{@{}p{0.21\columnwidth}YY@{}}
+\toprule
+Tín hiệu & Điều kiện cảnh báo & Kiểm tra đầu tiên\\
+\midrule
+Outbox tồn & Sự kiện chờ lâu nhất quá 60 giây, liên tục 5 phút. & Xem publisher của dịch vụ phát cảnh báo và kết nối tới RabbitMQ.\\
+Độ trễ chấm điểm & Cửa sổ 7 ngày có ít nhất 100 dự đoán và p95 trên 500 ms; điều kiện duy trì 10 phút. & Đối chiếu lưu lượng gần đây với số thông điệp tồn, trạng thái worker và độ trễ cơ sở dữ liệu.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\file{FraudScoringLatencyHigh} phản ánh độ trễ chấm điểm trên lưu lượng đã ghi nhận trong bảy ngày. Phép thử Locust ở mục IV.C đo từ lúc gửi yêu cầu đến lúc PostgreSQL lưu kết quả phân luồng ở tải xác định là 20 giao dịch/giây.
+
+\subsection{Xử lý sự cố và phục hồi}
+\textit{Quy trình xử lý outbox bị tồn.} Khi nhận \file{FraudOutboxStalled}, người trực xác định dịch vụ phát cảnh báo và theo dõi \file{fraud_outbox_oldest_seconds}. Tiếp đó, kiểm tra nhật ký publisher để tìm lỗi kết nối hoặc lỗi xác nhận gửi từ RabbitMQ. Chạy \file{deploy/queue_status.py} trong container để xem số thông điệp chờ và số consumer ở các hàng đợi chính, thử lại và hàng đợi lỗi. Outbox có thể còn bản ghi chờ ngay cả khi hàng đợi RabbitMQ trống: publisher có thể chưa chuyển được sự kiện sang broker.
+
+Sau khi khôi phục kết nối hoặc publisher, người trực kiểm tra bản ghi outbox tồn lâu nhất đã được đánh dấu gửi, tuổi sự kiện chờ giảm xuống dưới ngưỡng và cảnh báo trở về trạng thái bình thường. Cuối cùng, tra mã giao dịch liên quan để xác nhận dịch vụ nhận đã cập nhật trạng thái nghiệp vụ. Nếu thông điệp nằm ở hàng đợi lỗi, đối chiếu mã sự kiện và trạng thái giao dịch trước khi phát lại. Đây là quy trình xử lý theo \file{docs/operations.md}; lượt phát hành dẫn ở trên chỉ xác nhận các bước kiểm tra sau triển khai.
+
+\textit{Quay về bản trước.} Nếu kiểm tra sau triển khai trên máy ảo thất bại, quy trình lưu thông tin lỗi và khôi phục ứng dụng, cấu hình và mô hình trước đó khi có bản sao. Khôi phục dữ liệu PostgreSQL từ bản sao lưu và hoàn tác phiên bản giao diện trên Firebase Hosting là hai thao tác riêng.
+
+\subsection{Bằng chứng tái lập}
+Với LightGBM (24), \file{ml/notebooks/lightgbm-24.ipynb} là notebook thực nghiệm và \file{artifacts/lightgbm-24/benchmark_report.json} là kết quả tương ứng. Tệp JSON lưu SHA-256 của hai tệp dữ liệu, phiên bản LightGBM 4.6.0, danh sách 24 đặc trưng, tham số của cấu hình số 1, 600 cây đã huấn luyện, hai ngưỡng phân luồng và kết quả kiểm thử. Khi chạy lại, có thể đối chiếu mã băm trước, rồi so sánh số giao dịch gian lận tìm được ở cùng ngân sách 18.252 lượt kiểm tra với kết quả tại mục IV.A.
+
+Với RAG, lượt ngày 10/11/2026 dùng bộ 31 hồ sơ cố định trong \file{evaluation/datasets/real_test_31.json} và kết quả truy xuất đã lưu của phiên bản \file{checklist-applicability-coverage-v7}. Tài liệu \file{docs/rag-evaluation.md} ghi cách dùng lại ngữ cảnh truy xuất và chấm lại các bản tóm tắt đã lưu. Khi đối chiếu với mục IV.B, mẫu số của bước kiểm tra nội dung là 31, còn bốn điểm RAGAS được tính trên 30 bản hợp lệ.
