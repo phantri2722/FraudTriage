@@ -1,22 +1,18 @@
 # Fraud scoring model comparisons
 
-The current 24-feature LightGBM scorer (`lightgbm-recall-3ca31e006fc1`) leads the recorded Sparkov comparison. It caught 2,134 of 2,145 test frauds at exactly 18,252 reviews. The 24-feature CatBoost came closest at 2,128. Among the six Kaggle challengers, MLP caught the most frauds and Random Forest captured the most fraudulent transaction amount at that workload. [Release evaluation and deployment](https://github.com/phantri2722/FraudTriage/actions/runs/45144904011)
+LightGBM with 24 features remains the final model. On the Sparkov test, it had the highest PR-AUC (0.9673) and caught the most frauds at 18,252 reviews (2,134 of 2,145, six more than the next model). It also had the highest High-tier precision (99.35%). CatBoost with 24 features led at the tighter top-0.5% budget and captured the most fraudulent transaction amount at 18,252 reviews.
 
 ## Evaluation protocol
 
-The chronological Sparkov split has 1,037,340 training transactions, 259,335 validation transactions, and 555,719 later test transactions. The test contains 2,145 labeled frauds (0.386%). Card history starts empty in each split. All eleven full-test configurations below use the same test rows. The nine 24-feature configurations share the LightGBM inputs. The original CatBoost uses 59 features, and the expanded LightGBM uses 73. [Metric definitions](ml-metrics.md) · [24-feature reference](ml-features-lightgbm-24.md) · [59-feature reference](ml-features-catboost-59.md)
+The chronological Sparkov split contains 1,037,340 training transactions, 259,335 validation transactions, and 555,719 later test transactions. The test includes 2,145 labeled frauds (0.386%) totaling $1,133,324.68. Card history starts empty in each split. The nine 24-feature configurations share the same inputs. [Metric definitions](ml-metrics.md) · [24-feature reference](ml-features-lightgbm-24.md) · [59-feature reference](ml-features-catboost-59.md)
 
-Cutoffs are set on validation and stay fixed on test. The original CatBoost targeted 5% for total review and 1% for High. The other runs targeted 4% for total review and 0.5% for High. Actual test review counts vary. The current LightGBM's cutoffs are `5.834903326462805e-06` for Medium and `0.9867206976323646` for High. Ranking budgets have the same review count for all models. The top 0.5% contains 2,779 transactions, and the top 1% contains 5,558. [Routing details](ml-evaluation.md)
+The ten Kaggle exports use the `fraudtriage-sparkov-kaggle-v2` schema and matching train and test file hashes. The 73-feature LightGBM ZIP contains an empty folder. The 73-feature row comes from a local run of the committed notebook, using the same data hashes and report schema.
 
-The six Kaggle notebooks selected their configurations on validation before scoring the test set. The prior CatBoost and XGBoost notebooks used fixed settings. A dash indicates a value unavailable in the recorded report. Fraud amounts show the face value of fraudulent transactions. Sparkov has already informed model selection, so a fresh labeled period is needed to estimate future performance.
-
-For new Kaggle runs, attach Sparkov at `/kaggle/input/phantranquangtri/fraud-datasets`. Each training notebook writes `benchmark_report.json`, `validation_trials.csv`, and `test_tiers.csv` to `/kaggle/working/<model>/`. The JSON schema `fraudtriage-sparkov-kaggle-v2` uses `selected` for the validation result and cutoffs, and `test.metrics` and `test.tiers` for the test results. Rates use a 0–1 scale.
+CatBoost (59) targeted 5% of validation transactions for combined review and 1% for High. All other models targeted 4% and 0.5%. The validation cutoffs were frozen for test, so review volumes vary. Fixed budgets give every model the same workload and break score ties by stable transaction order. Decision Tree and AdaBoost had ties at all three test ranking boundaries. Sparkov has already informed model selection.
 
 ## Validation results
 
-The Kaggle rows show the selected configuration. The 24-feature LightGBM and 59-feature CatBoost validation values come from the Colab reproductions. The release report independently verifies their test metrics.
-
-| Model | PR-AUC | Average Precision | Recall@Top1% | Reviews | Review precision | Review recall | Review F1 | False alerts | Frauds missed |
+| Model | PR-AUC | Average precision | Recall@Top1% | Reviews | Review precision | Review recall | Review F1 | False alerts | Frauds missed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | LightGBM (24) | 0.9834 | 0.9834 | 98.63% | 10,373 | 14.83% | 100.00% | 0.2582 | 8,835 | 0 |
 | CatBoost (24) | 0.9818 | 0.9818 | 98.57% | 10,373 | 14.80% | 99.80% | 0.2577 | 8,838 | 3 |
@@ -30,40 +26,41 @@ The Kaggle rows show the selected configuration. The 24-feature LightGBM and 59-
 | LightGBM (73) | 0.9633 | 0.9633 | 96.75% | 10,373 | 14.63% | 98.70% | 0.2549 | 8,855 | 20 |
 | CatBoost (59) | 0.9631 | 0.9631 | 97.14% | 12,967 | 11.85% | 99.87% | 0.2118 | 11,431 | 2 |
 
-
 ## Test ranking
 
-| Model | PR-AUC | Average Precision | Precision@Top0.5% | Recall@Top0.5% | Precision@Top1% | Recall@Top1% |
+The top 0.5% contains 2,779 transactions and the top 1% contains 5,558.
+
+| Model | PR-AUC | Average precision | Precision@Top0.5% | Recall@Top0.5% | Precision@Top1% | Recall@Top1% |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | LightGBM (24) | 0.9673 | 0.9673 | 74.02% | 95.90% | 37.98% | 98.41% |
-| CatBoost (24) | 0.9651 | 0.9651 | — | — | 37.84% | 98.04% |
-| XGBoost (24) | 0.9618 | 0.9618 | — | — | 37.73% | 97.76% |
-| MLP (24) | 0.9254 | 0.9255 | — | — | 37.15% | 96.27% |
-| Random Forest (24) | 0.9179 | 0.9180 | — | — | 37.14% | 96.22% |
-| Decision Tree (24) | 0.8141 | 0.7778 | — | — | 35.89% | 93.01% |
-| AdaBoost (24) | 0.7942 | 0.7932 | — | — | 33.48% | 86.76% |
-| Logistic Regression (24) | 0.3276 | 0.3278 | — | — | 30.80% | 79.81% |
-| Linear SVM (24) | 0.3614 | 0.3617 | — | — | 30.14% | 78.09% |
-| LightGBM (73) | 0.9323 | 0.9323 | — | — | 36.78% | 95.29% |
-| CatBoost (59) | 0.9283 | 0.9283 | — | — | 37.12% | 96.18% |
+| CatBoost (24) | 0.9651 | 0.9651 | 74.20% | 96.13% | 37.84% | 98.04% |
+| XGBoost (24) | 0.9618 | 0.9618 | 73.80% | 95.62% | 37.73% | 97.76% |
+| MLP (24) | 0.9254 | 0.9255 | 71.25% | 92.31% | 37.15% | 96.27% |
+| Random Forest (24) | 0.9179 | 0.9180 | 70.17% | 90.91% | 37.14% | 96.22% |
+| Decision Tree (24) | 0.8141 | 0.7778 | 59.95% | 77.67% | 35.89% | 93.01% |
+| AdaBoost (24) | 0.7942 | 0.7932 | 60.20% | 78.00% | 33.48% | 86.76% |
+| Logistic Regression (24) | 0.3276 | 0.3278 | 43.47% | 56.32% | 30.80% | 79.81% |
+| Linear SVM (24) | 0.3614 | 0.3617 | 46.20% | 59.86% | 30.14% | 78.09% |
+| LightGBM (73) | 0.9323 | 0.9323 | 70.92% | 91.89% | 36.78% | 95.29% |
+| CatBoost (59) | 0.9283 | 0.9283 | 70.49% | 91.33% | 37.12% | 96.18% |
 
-Only the current LightGBM report contains the top-0.5% result. It is based on score rank and can include more cases than the validation-selected High cutoff. [LightGBM ranking evaluation](ml-evaluation.md)
+CatBoost (24) found 2,062 frauds in the top 0.5%, five more than LightGBM (24). At the top 1%, LightGBM led with 2,111 frauds, eight more than CatBoost (24).
 
-## Test routing at each model's validation cutoffs
+## Test routing at validation cutoffs
 
-| Model | High precision | Medium + High reviews | Review rate | Review precision | Review recall | Review F1 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| LightGBM (24) | 99.35% | 18,252 | 3.28% | 11.69% | 99.49% | 0.2092 |
-| CatBoost (24) | — | 18,323 | 3.30% | 11.61% | 99.21% | 0.2079 |
-| XGBoost (24) | — | 19,132 | 3.44% | 11.12% | 99.16% | 0.1999 |
-| MLP (24) | 97.02% | 18,345 | 3.30% | 11.50% | 98.32% | 0.2059 |
-| Random Forest (24) | 94.32% | 18,922 | 3.40% | 11.15% | 98.37% | 0.2003 |
-| Decision Tree (24) | 81.72% | 21,235 | 3.82% | 9.83% | 97.30% | 0.1785 |
-| AdaBoost (24) | 80.20% | 19,983 | 3.60% | 10.24% | 95.38% | 0.1849 |
-| Logistic Regression (24) | 44.85% | 17,539 | 3.16% | 11.08% | 90.58% | 0.1974 |
-| Linear SVM (24) | 49.18% | 17,443 | 3.14% | 10.89% | 88.53% | 0.1939 |
-| LightGBM (73) | — | 13,955 | 2.51% | 15.03% | 97.76% | 0.2605 |
-| CatBoost (59) | — | 25,264 | 4.55% | 8.43% | 99.25% | 0.1554 |
+| Model | High reviews | High precision | High recall | Medium + High reviews | Review rate | Review precision | Review recall | Review F1 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| LightGBM (24) | 1,699 | 99.35% | 78.69% | 18,252 | 3.28% | 11.69% | 99.49% | 0.2092 |
+| CatBoost (24) | 1,676 | 99.16% | 77.48% | 18,323 | 3.30% | 11.61% | 99.21% | 0.2079 |
+| XGBoost (24) | 1,698 | 98.94% | 78.32% | 19,132 | 3.44% | 11.12% | 99.16% | 0.1999 |
+| MLP (24) | 1,711 | 97.02% | 77.39% | 18,345 | 3.30% | 11.50% | 98.32% | 0.2059 |
+| Random Forest (24) | 1,725 | 94.32% | 75.85% | 18,922 | 3.40% | 11.15% | 98.37% | 0.2003 |
+| Decision Tree (24) | 1,816 | 81.72% | 69.18% | 21,235 | 3.82% | 9.83% | 97.30% | 0.1785 |
+| AdaBoost (24) | 1,843 | 80.20% | 68.90% | 19,983 | 3.60% | 10.24% | 95.38% | 0.1849 |
+| Logistic Regression (24) | 2,252 | 44.85% | 47.09% | 17,539 | 3.16% | 11.08% | 90.58% | 0.1974 |
+| Linear SVM (24) | 2,188 | 49.18% | 50.16% | 17,443 | 3.14% | 10.89% | 88.53% | 0.1939 |
+| LightGBM (73) | 1,672 | 98.21% | 76.55% | 13,955 | 2.51% | 15.03% | 97.76% | 0.2605 |
+| CatBoost (59) | 4,229 | 48.07% | 94.78% | 25,264 | 4.55% | 8.43% | 99.25% | 0.1554 |
 
 | Model | Frauds caught | Frauds missed | False alerts | False alerts per 1,000 | Confusion matrix |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -79,41 +76,41 @@ Only the current LightGBM report contains the top-0.5% result. It is based on sc
 | LightGBM (73) | 2,097 | 48 | 11,858 | 21.34 | `[[541716, 11858], [48, 2097]]` |
 | CatBoost (59) | 2,129 | 16 | 23,135 | 41.63 | `[[530439, 23135], [16, 2129]]` |
 
-The confusion matrix uses `[[TN, FP], [FN, TP]]` order. High volumes are listed in the per-tier table.
+The confusion matrix uses `[[TN, FP], [FN, TP]]` order. LightGBM (24) routed 1,688 frauds and 11 legitimate transactions to High. Medium added 446 frauds and 16,107 legitimate alerts.
 
 ## Exactly 18,252 test reviews
 
 | Model | Frauds caught | Frauds missed | Precision | Recall | Fraudulent amount | Fraudulent amount share |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | LightGBM (24) | 2,134 | 11 | 11.69% | 99.49% | $1,132,472.10 | 99.92% |
-| CatBoost (24) | 2,128 | 17 | 11.66% | 99.21% | — | — |
-| XGBoost (24) | 2,125 | 20 | 11.64% | 99.07% | — | — |
+| CatBoost (24) | 2,128 | 17 | 11.66% | 99.21% | $1,132,714.94 | 99.95% |
+| XGBoost (24) | 2,125 | 20 | 11.64% | 99.07% | $1,132,110.01 | 99.89% |
 | MLP (24) | 2,109 | 36 | 11.55% | 98.32% | $1,129,878.19 | 99.70% |
 | Random Forest (24) | 2,108 | 37 | 11.55% | 98.28% | $1,131,316.79 | 99.82% |
 | Decision Tree (24) | 2,085 | 60 | 11.42% | 97.20% | $1,125,079.10 | 99.27% |
 | AdaBoost (24) | 2,039 | 106 | 11.17% | 95.06% | $1,127,027.72 | 99.44% |
 | Logistic Regression (24) | 1,948 | 197 | 10.67% | 90.82% | $1,109,852.83 | 97.93% |
 | Linear SVM (24) | 1,904 | 241 | 10.43% | 88.76% | $1,103,279.75 | 97.35% |
-| LightGBM (73) | 2,107 | 38 | 11.54% | 98.23% | — | — |
-| CatBoost (59) | — | — | — | — | — | — |
+| LightGBM (73) | 2,107 | 38 | 11.54% | 98.23% | $1,128,276.49 | 99.55% |
+| CatBoost (59) | 2,123 | 22 | 11.63% | 98.97% | $1,132,533.95 | 99.93% |
 
-At this workload, the 73-feature LightGBM caught 27 fewer frauds than the current 24-feature model. Its higher precision at its own cutoffs came with 4,297 fewer reviews and 37 more missed frauds. CatBoost with 24 features retained most of the PR-AUC improvement over the 59-feature CatBoost run, but LightGBM still caught six more frauds at equal review volume. [24-feature CatBoost notebook](../ml/notebooks/catboost-lightgbm-features.ipynb) · [24-feature XGBoost notebook](../ml/notebooks/xgboost-lightgbm-features.ipynb) · [73-feature LightGBM notebook](../ml/notebooks/lightgbm-73-features.ipynb)
+At equal workload, CatBoost (24) captured $242.84 more fraudulent transaction amount than LightGBM (24) and found six fewer frauds. These amounts are the face value of labeled transactions. Among the six challengers, MLP found the most frauds and Random Forest captured the most fraudulent amount.
 
 ## Test results by tier
 
-Fraud rate is the precision obtained by evaluating one tier on its own. Low represents fraud missed by routing. Fraud count share in High is High recall. The last column applies to the two reviewed tiers.
+Fraud rate equals precision within a single tier. Fraud in Low is missed. High's share of all fraud cases is its recall.
 
 | Model | Tier | Transactions | Volume share | Frauds | Fraudulent amount | Fraud rate / precision | Fraud count share | Fraudulent amount share | Legitimate alerts per fraud |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | LightGBM (24) | Low | 537,467 | 96.72% | 11 | $852.58 | 0.0020% | 0.51% | 0.08% | — |
 | LightGBM (24) | Medium | 16,553 | 2.98% | 446 | $154,183.57 | 2.6944% | 20.79% | 13.60% | 36.11 |
 | LightGBM (24) | High | 1,699 | 0.31% | 1,688 | $978,288.53 | 99.3526% | 78.69% | 86.32% | 0.01 |
-| CatBoost (24) | Low | 537,396 | 96.70% | 17 | — | 0.0032% | 0.79% | — | — |
-| CatBoost (24) | Medium | 16,647 | 3.00% | — | — | — | — | — | — |
-| CatBoost (24) | High | 1,676 | 0.30% | — | — | — | — | — | — |
-| XGBoost (24) | Low | 536,587 | 96.56% | 18 | — | 0.0034% | 0.84% | — | — |
-| XGBoost (24) | Medium | 17,434 | 3.14% | — | — | — | — | — | — |
-| XGBoost (24) | High | 1,698 | 0.31% | — | — | — | — | — | — |
+| CatBoost (24) | Low | 537,396 | 96.70% | 17 | $609.74 | 0.0032% | 0.79% | 0.05% | — |
+| CatBoost (24) | Medium | 16,647 | 3.00% | 466 | $138,922.23 | 2.7993% | 21.72% | 12.26% | 34.72 |
+| CatBoost (24) | High | 1,676 | 0.30% | 1,662 | $993,792.71 | 99.1647% | 77.48% | 87.69% | 0.01 |
+| XGBoost (24) | Low | 536,587 | 96.56% | 18 | $1,170.63 | 0.0034% | 0.84% | 0.10% | — |
+| XGBoost (24) | Medium | 17,434 | 3.14% | 447 | $156,306.80 | 2.5640% | 20.84% | 13.79% | 38.00 |
+| XGBoost (24) | High | 1,698 | 0.31% | 1,680 | $975,847.25 | 98.9399% | 78.32% | 86.10% | 0.01 |
 | MLP (24) | Low | 537,374 | 96.70% | 36 | $3,446.49 | 0.0067% | 1.68% | 0.30% | — |
 | MLP (24) | Medium | 16,634 | 2.99% | 449 | $160,203.95 | 2.6993% | 20.93% | 14.14% | 36.05 |
 | MLP (24) | High | 1,711 | 0.31% | 1,660 | $969,674.24 | 97.0193% | 77.39% | 85.56% | 0.03 |
@@ -132,32 +129,42 @@ Fraud rate is the precision obtained by evaluating one tier on its own. Low repr
 | Linear SVM (24) | Low | 538,276 | 96.86% | 246 | $31,713.04 | 0.0457% | 11.47% | 2.80% | — |
 | Linear SVM (24) | Medium | 15,255 | 2.75% | 823 | $365,481.47 | 5.3950% | 38.37% | 32.25% | 17.54 |
 | Linear SVM (24) | High | 2,188 | 0.39% | 1,076 | $736,130.17 | 49.1773% | 50.16% | 64.95% | 1.03 |
-| LightGBM (73) | Low | 541,764 | 97.49% | 48 | — | 0.0089% | 2.24% | — | — |
-| LightGBM (73) | Medium | 12,283 | 2.21% | — | — | — | — | — | — |
-| LightGBM (73) | High | 1,672 | 0.30% | — | — | — | — | — | — |
-| CatBoost (59) | Low | 530,455 | 95.45% | 16 | — | 0.0030% | 0.75% | — | — |
-| CatBoost (59) | Medium | 21,035 | 3.79% | — | — | — | — | — | — |
-| CatBoost (59) | High | 4,229 | 0.76% | — | — | — | — | — | — |
+| LightGBM (73) | Low | 541,764 | 97.49% | 48 | $7,510.81 | 0.0089% | 2.24% | 0.66% | — |
+| LightGBM (73) | Medium | 12,283 | 2.21% | 455 | $170,997.90 | 3.7043% | 21.21% | 15.09% | 26.00 |
+| LightGBM (73) | High | 1,672 | 0.30% | 1,642 | $954,815.97 | 98.2057% | 76.55% | 84.25% | 0.02 |
+| CatBoost (59) | Low | 530,455 | 95.45% | 16 | $622.55 | 0.0030% | 0.75% | 0.05% | — |
+| CatBoost (59) | Medium | 21,035 | 3.79% | 96 | $9,686.08 | 0.4564% | 4.48% | 0.85% | 218.11 |
+| CatBoost (59) | High | 4,229 | 0.76% | 2,033 | $1,123,016.05 | 48.0728% | 94.78% | 99.09% | 1.08 |
 
-The current LightGBM routed 1,688 frauds to High with 11 legitimate alerts. Medium added 446 frauds and 16,107 legitimate alerts. Random Forest routed more fraudulent transaction amount to High at its own cutoff ($997,811.73 versus $978,288.53), with 98 legitimate High alerts. LightGBM captured more fraudulent amount at equal total workload. [LightGBM tier report](lgbm_tier_metrics.csv)
+CatBoost (59) captured 99.09% of fraudulent transaction amount in High at 48.07% High precision. Its 4,229 High reviews were over twice LightGBM's 1,699. Read tier results alongside queue size when judging review workload.
 
-## Runtime diagnostics
+## Run details
 
-| Model | Selected fit, seconds | Test scoring, seconds |
-| --- | ---: | ---: |
-| LightGBM (24) | — | — |
-| CatBoost (24) | — | — |
-| XGBoost (24) | — | — |
-| MLP (24) | 46.54 | 1.15 |
-| Random Forest (24) | 29.88 | 1.36 |
-| Decision Tree (24) | 31.25 | 0.54 |
-| AdaBoost (24) | 212.01 | 2.97 |
-| Logistic Regression (24) | 21.75 | 0.96 |
-| Linear SVM (24) | 21.22 | 0.91 |
-| LightGBM (73) | — | — |
-| CatBoost (59) | — | — |
+Fit and test scoring times exclude feature engineering and file I/O. Hardware and library versions affect these recorded timings.
 
-The six Kaggle reports time the selected fit and scoring on the feature matrix. These times exclude feature engineering and describe the recorded runtime. The earlier release and Colab reports used here do not provide comparable timings. The training notebooks now export the additional ranking, routing, and tier metrics. The tables use the results available from completed runs.
+| Model | Library version | Selected config / tried | Medium cutoff | High cutoff | Fit seconds | Test scoring seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| LightGBM (24) | 4.6.0 | 1 / 1 | 5.8349033e-06 | 0.9867207 | 88.28 | 16.76 |
+| CatBoost (24) | 1.2.10 | 1 / 1 | 0.012818461 | 0.99610384 | 528.59 | 2.97 |
+| XGBoost (24) | 3.4.1 | 1 / 1 | 0.00011540088 | 0.93388283 | 71.34 | 15.55 |
+| MLP (24) | 1.6.1 | 1 / 3 | 0.00088526175 | 0.97327222 | 45.00 | 1.31 |
+| Random Forest (24) | 1.6.1 | 2 / 3 | 0.065100945 | 0.7262007 | 28.07 | 1.43 |
+| Decision Tree (24) | 1.6.1 | 1 / 3 | 0.033447483 | 0.98006794 | 27.40 | 0.71 |
+| AdaBoost (24) | 1.6.1 | 2 / 2 | 0.019021555 | 0.91880836 | 179.00 | 2.85 |
+| Logistic Regression (24) | 1.6.1 | 3 / 3 | -1.0530132 | 5.1849733 | 19.44 | 0.88 |
+| Linear SVM (24) | 1.6.1 | 3 / 3 | -0.13347878 | 1.250944 | 23.08 | 0.88 |
+| LightGBM (73) | 4.6.0 | 1 / 1 | 3.2243466e-05 | 0.95805867 | 36.31 | 7.38 |
+| CatBoost (59) | 1.2.10 | 1 / 1 | 0.026607503 | 0.43486074 | 785.99 | 5.16 |
+
+## LightGBM training and test curves
+
+The 24-feature LightGBM selected boosting round 600. The last recorded training AP was 1.0000 and validation AP was 0.9834. Test AP was 0.9673.
+
+The extracted files under `artifacts/lightgbm-24/` include `training_curve.png`, `test_precision_recall.png`, `test_review_budget.png`, and `training_history.csv`.
+
+## Effect of adding the 49 features
+
+At 18,252 reviews, LightGBM (73) found 2,107 frauds, 27 fewer than LightGBM (24). At its own cutoffs it achieved 15.03% precision with 13,955 reviews and 48 missed frauds. The smaller queue helps explain why precision at these cutoffs gives a different comparison from precision at equal workload.
 
 ## Medium queue replay
 
