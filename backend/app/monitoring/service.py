@@ -402,6 +402,13 @@ def refresh_reports(factory, *, at: datetime | None = None) -> None:
             data = build_report(session, days, at=at)
             key = f"latest-{days}"
             row = session.get(EvaluationRun, key)
+            if days == 7 and data["predictions"] >= 100 and (data["scoring_p95_ms"] or 0) > 500:
+                previous = row.data if row else {}
+                since = previous.get("scoring_high_since")
+                max_gap = timedelta(seconds=2 * settings().monitoring_interval_seconds)
+                if not since or at - datetime.fromisoformat(previous["generated_at"]) > max_gap:
+                    since = at.isoformat()
+                data["scoring_high_since"] = since
             if row:
                 row.data = data
                 row.version += 1
