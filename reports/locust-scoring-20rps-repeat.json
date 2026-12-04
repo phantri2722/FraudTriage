@@ -1,0 +1,160 @@
+{
+  "tool": "Locust",
+  "started_utc": "2026-11-28T09:37:34.842333+00:00",
+  "warmup_seconds": 5,
+  "duration_seconds": 60,
+  "target_transactions_per_second": 20,
+  "actual_starts_per_second": 19.999703410398453,
+  "dispatch_lag_p95_ms": 1.3106407997156566,
+  "offered": 1200,
+  "started_in_window": 1200,
+  "http_status": {
+    "202": 1200
+  },
+  "accepted": 1200,
+  "scored": 1200,
+  "unscored": 0,
+  "pending": 0,
+  "within_500_ms": 1200,
+  "dispatch_to_postgres_commit_ms": {
+    "p50": 87.1215,
+    "p95": 105.36314999999999,
+    "p99": 124.92939
+  },
+  "dispatch_to_accepted_ms": {
+    "p50": 6.129,
+    "p95": 7.273649999999999,
+    "p99": 8.44835
+  },
+  "accepted_to_postgres_commit_ms": {
+    "p50": 80.95250000000001,
+    "p95": 99.04820000000001,
+    "p99": 115.81688999999997
+  },
+  "accepted_to_publisher_confirm_ms": {
+    "p50": 49.6085,
+    "p95": 74.84145000000001,
+    "p99": 79.66385
+  },
+  "publisher_confirm_to_postgres_commit_ms": {
+    "p50": 30.782,
+    "p95": 51.37885,
+    "p99": 69.14043999999998
+  },
+  "per_five_seconds": [
+    {
+      "start_second": 0,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 86.0765,
+        "p95": 108.31284999999998,
+        "p99": 131.81073000000004
+      }
+    },
+    {
+      "start_second": 5,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 89.38650000000001,
+        "p95": 110.68449999999999,
+        "p99": 120.44667000000003
+      }
+    },
+    {
+      "start_second": 10,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 88.6235,
+        "p95": 105.9407,
+        "p99": 110.23567000000001
+      }
+    },
+    {
+      "start_second": 15,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 92.698,
+        "p95": 138.3037,
+        "p99": 160.72103
+      }
+    },
+    {
+      "start_second": 20,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 87.12950000000001,
+        "p95": 100.2231,
+        "p99": 103.18511000000002
+      }
+    },
+    {
+      "start_second": 25,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 85.79849999999999,
+        "p95": 100.99285,
+        "p99": 103.40849
+      }
+    },
+    {
+      "start_second": 30,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 87.1755,
+        "p95": 105.0526,
+        "p99": 106.95139000000003
+      }
+    },
+    {
+      "start_second": 35,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 83.138,
+        "p95": 99.88725,
+        "p99": 101.70868000000002
+      }
+    },
+    {
+      "start_second": 40,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 85.1465,
+        "p95": 101.9002,
+        "p99": 108.60972000000001
+      }
+    },
+    {
+      "start_second": 45,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 86.712,
+        "p95": 102.87570000000001,
+        "p99": 104.47751000000002
+      }
+    },
+    {
+      "start_second": 50,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 85.50649999999999,
+        "p95": 102.9469,
+        "p99": 110.53990999999999
+      }
+    },
+    {
+      "start_second": 55,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 90.255,
+        "p95": 105.36315,
+        "p99": 124.91451000000004
+      }
+    }
+  ],
+  "model_version": [
+    "lightgbm-recall-3b87bb0adeb7"
+  ],
+  "routing_version": [
+    "validation-q96-q995-3b87bb0adeb7"
+  ]
+}
