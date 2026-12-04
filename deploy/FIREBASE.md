@@ -21,8 +21,9 @@ The shared token is stored in Secret Manager as
 The VM release script reads the same secret using its service account and puts it
 in the root-owned `.release.env`. Never commit the token or print it in logs.
 
-On each release, GitHub Actions builds the frontend and runs
-`python deploy/deploy_firebase_hosting.py` before updating the VM. The script uses
+On each release, GitHub Actions builds the frontend, updates the VM, and checks
+VM health before publishing with `python deploy/deploy_firebase_hosting.py`.
+It then runs `deploy/smoke_hosting.sh` from the VM. The publish script uses
 the Firebase Hosting REST API and the existing GCP identity, with no service
 account key file. The CI service account has the project custom role
 `fraudtriageHostingDeployer`, which can update the existing site but cannot create
