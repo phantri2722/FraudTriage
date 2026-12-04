@@ -1,0 +1,133 @@
+\section{Đánh giá thực nghiệm và kiểm thử}
+\label{sec:evaluation}
+
+\subsection{Lựa chọn mô hình và ngân sách điều tra}
+Nhóm chạy 11 cấu hình trên cùng tập chia Sparkov theo thời gian, xuất kết quả từ từng notebook và tổng hợp theo cùng định nghĩa chỉ số. Theo thứ tự thời gian, ba tập huấn luyện, xác thực và kiểm thử có lần lượt 1.037.340, 259.335 và 555.719 giao dịch. Trong tập kiểm thử có 2.145 giao dịch gian lận (0,386\%). Số trong ngoặc sau tên mô hình là số đặc trưng.
+
+\textbf{Chọn mô hình theo số lượt có thể kiểm tra.} Khi chỉ xem 0,5\% giao dịch có điểm cao nhất (2.779 lượt), CatBoost (24) tìm được 2.062 giao dịch gian lận, nhiều hơn LightGBM (24) năm giao dịch. Khi tăng ngân sách lên 1\% (5.558 lượt), LightGBM (24) dẫn đầu với 2.111 giao dịch gian lận, nhiều hơn CatBoost (24) tám giao dịch (Bảng~\ref{tab:ml-rank}).
+
+\begin{table*}[tp]
+\centering
+\caption{Chất lượng xếp hạng trên tập kiểm thử tại hai ngân sách điều tra.}
+\label{tab:ml-rank}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Model & PR-AUC & \shortstack{Average \\ precision} & Precision@Top0.5\% & Recall@Top0.5\% & Precision@Top1\% & Recall@Top1\% \\
+\midrule
+LightGBM (24) & \textbf{0.9673} & 0.9673 & 74.02\% & 95.90\% & 37.98\% & \textbf{98.41\%} \\
+CatBoost (24) & 0.9651 & 0.9651 & 74.20\% & \textbf{96.13\%} & 37.84\% & 98.04\% \\
+XGBoost (24) & 0.9618 & 0.9618 & 73.80\% & 95.62\% & 37.73\% & 97.76\% \\
+MLP (24) & 0.9254 & 0.9255 & 71.25\% & 92.31\% & 37.15\% & 96.27\% \\
+Random Forest (24) & 0.9179 & 0.9180 & 70.17\% & 90.91\% & 37.14\% & 96.22\% \\
+Decision Tree (24) & 0.8141 & 0.7778 & 59.95\% & 77.67\% & 35.89\% & 93.01\% \\
+AdaBoost (24) & 0.7942 & 0.7932 & 60.20\% & 78.00\% & 33.48\% & 86.76\% \\
+Logistic Regression (24) & 0.3276 & 0.3278 & 43.47\% & 56.32\% & 30.80\% & 79.81\% \\
+Linear SVM (24) & 0.3614 & 0.3617 & 46.20\% & 59.86\% & 30.14\% & 78.09\% \\
+LightGBM (73) & 0.9323 & 0.9323 & 70.92\% & 91.89\% & 36.78\% & 95.29\% \\
+CatBoost (59) & 0.9283 & 0.9283 & 70.49\% & 91.33\% & 37.12\% & 96.18\% \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table*}
+
+Nhóm chọn LightGBM (24) vì mô hình đạt PR-AUC cao nhất (0,9673) và tìm được nhiều giao dịch gian lận nhất khi mỗi mô hình có đúng 18.252 lượt kiểm tra: 2.134 trên 2.145 giao dịch. Với cùng số lượt đó, CatBoost (24) tìm được ít hơn sáu giao dịch nhưng tổng giá trị giao dịch gian lận tìm thấy cao hơn 242,84 USD (xem \href{https://github.com/phantri2722/FraudTriage/blob/4e0ecb72469324801d74ab1e91b22cdb9c86d867/docs/ml-comparisons.md#exactly-18252-test-reviews}{bảng so sánh ở cùng 18.252 lượt kiểm tra}). Đây là giá trị danh nghĩa của giao dịch. Kết quả trên kỳ kiểm thử Sparkov đã được dùng để so sánh và lựa chọn mô hình. Khả năng tổng quát hóa của mô hình đã chọn cần được kiểm chứng trên một giai đoạn có nhãn mới.
+
+\textbf{Mở bao nhiêu hồ sơ ở ngưỡng vận hành?} Nhóm chọn ngưỡng trên tập xác thực rồi giữ cố định trên tập kiểm thử. CatBoost (59) nhắm tới 5\% giao dịch cho hàng đợi Medium và High gộp lại, trong đó 1\% vào High. Các cấu hình còn lại đặt hai mức tương ứng là 4\% và 0,5\%. Do mỗi mô hình có ngưỡng riêng, số hồ sơ thực tế ở Bảng~\ref{tab:ml-routing} thay đổi theo mô hình. Riêng LightGBM (24) mở 18.252 hồ sơ (3,28\% lưu lượng), đạt Review recall 99,49\%, bỏ sót 11 giao dịch gian lận và tạo 16.118 cảnh báo sai.
+
+\begin{table*}[tp]
+\centering
+\caption{Kết quả trên tập kiểm thử khi áp dụng ngưỡng đã chọn trên tập xác thực.}
+\label{tab:ml-routing}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Model & \shortstack{Medium + High\\reviews} & Review rate & Review precision & Review recall & Frauds missed & False alerts \\
+\midrule
+\textbf{LightGBM (24)} & 18,252 & 3.28\% & 11.69\% & 99.49\% & 11 & 16,118 \\
+CatBoost (24) & 18,323 & 3.30\% & 11.61\% & 99.21\% & 17 & 16,195 \\
+XGBoost (24) & 19,132 & 3.44\% & 11.12\% & 99.16\% & 18 & 17,005 \\
+MLP (24) & 18,345 & 3.30\% & 11.50\% & 98.32\% & 36 & 16,236 \\
+Random Forest (24) & 18,922 & 3.40\% & 11.15\% & 98.37\% & 35 & 16,812 \\
+Decision Tree (24) & 21,235 & 3.82\% & 9.83\% & 97.30\% & 58 & 19,148 \\
+AdaBoost (24) & 19,983 & 3.60\% & 10.24\% & 95.38\% & 99 & 17,937 \\
+Logistic Regression (24) & 17,539 & 3.16\% & 11.08\% & 90.58\% & 202 & 15,596 \\
+Linear SVM (24) & 17,443 & 3.14\% & 10.89\% & 88.53\% & 246 & 15,544 \\
+LightGBM (73) & 13,955 & 2.51\% & 15.03\% & 97.76\% & 48 & 11,858 \\
+CatBoost (59) & 25,264 & 4.55\% & 8.43\% & 99.25\% & 16 & 23,135 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table*}
+
+\textbf{Ưu tiên thế nào khi thiếu lượt điều tra?} Với LightGBM (24), hàng đợi High có 1.688 giao dịch gian lận trong 1.699 hồ sơ. Xem toàn bộ hàng đợi Medium giúp tìm thêm 446 giao dịch gian lận nhưng có thêm 16.107 cảnh báo sai. Để đánh giá việc giảm tải, nhóm giữ toàn bộ High và phát lại từng ngày, chỉ chọn một tỷ lệ hồ sơ Medium, làm tròn xuống. Hai cách xếp hạng dùng cùng các ứng viên và cùng ngân sách.
+
+\begin{table*}[tp]
+\centering
+\caption{Xếp hạng lại các hồ sơ Medium trên tập kiểm thử ở cùng ngân sách mỗi ngày.}
+\label{tab:ml-replay}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Split & \shortstack{Daily Medium \\ budget} & \shortstack{Medium \\ reviews} & \shortstack{Medium frauds \\ · LightGBM / \\ Forest} & \shortstack{Medium false \\ alerts · \\ LightGBM / \\ Forest} & \shortstack{Overall \\ recall · \\ LightGBM / \\ Forest} \\
+\midrule
+Test & \textbf{50\%} & 8,225 & 438 / 424 & 7,787 / 7,801 & 99.11\% / 98.46\% \\
+Test & 75\% & 12,339 & 442 / 438 & 11,897 / 11,901 & 99.30\% / 99.11\% \\
+Test & 80\% & 13,167 & 443 / 441 & 12,724 / 12,726 & 99.35\% / 99.25\% \\
+Test & 100\% & 16,553 & 446 / 446 & 16,107 / 16,107 & 99.49\% / 99.49\% \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table*}
+
+\textbf{Giữ toàn bộ High và xem 50\% Medium mỗi ngày giúp giảm 8.320 cảnh báo sai, đồng thời bỏ sót thêm tám giao dịch gian lận} so với xem toàn bộ Medium khi dùng LightGBM (Bảng~\ref{tab:ml-replay}). Cụ thể, số lượt kiểm tra Medium giảm từ 16.553 xuống 8.225; trong đó có 438 giao dịch gian lận, so với 424 nếu xếp hạng lại bằng Random Forest. Kết quả này lượng hóa chi phí của quyết định thu hẹp hàng đợi trên kỳ kiểm thử Sparkov.
+
+\textit{Đối chiếu thực nghiệm.} Mỗi notebook trong \file{ml/notebooks/} có thư mục kết quả theo tên cấu hình. Ví dụ, \file{ml/notebooks/lightgbm-24.ipynb} xuất kết quả được lưu tại \file{artifacts/lightgbm-24/benchmark_report.json}. \href{https://github.com/phantri2722/FraudTriage/blob/4e0ecb72469324801d74ab1e91b22cdb9c86d867/docs/ml-comparisons.md}{Báo cáo so sánh 11 cấu hình} trong \file{docs/ml-comparisons.md} cung cấp kết quả xác thực, ma trận nhầm lẫn, phân bố theo mức rủi ro và cấu hình từng lần chạy. Các chỉ số được định nghĩa trong \file{docs/ml-metrics.md}.
+
+\subsection{Đánh giá truy xuất và bản tóm tắt của Copilot}
+Bộ đánh giá gồm 31 hồ sơ lấy từ tập kiểm thử Sparkov, trong đó có 13 giao dịch gian lận và 18 giao dịch hợp lệ. Các hồ sơ được chọn để bao phủ nhiều tổ hợp mức rủi ro và dấu hiệu cần xác minh. Nhãn gian lận chỉ dùng để chọn mẫu ngoại tuyến. Mô hình sinh và mô hình chấm đều không nhận nhãn này.
+
+Ở lượt đánh giá ngày 10/11/2026, 30 trong 31 bản tóm tắt vượt qua bộ kiểm tra nội dung (96,77\%). RAGAS chấm bốn chỉ số trên 30 bản này. Ca bị chặn vẫn được tính khi báo cáo tỷ lệ tạo bản hợp lệ.
+
+\begin{table}[!ht]
+\centering
+\caption{Điểm RAGAS trung bình trên 30 bản tóm tắt hợp lệ, theo thang điểm từ 0 đến 1.}
+\label{tab:eval-ragas}
+\footnotesize
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lr@{}}
+\toprule
+Chỉ số & Điểm\\
+\midrule
+Faithfulness & 0,98120\\
+Response Relevancy & 0,69295\\
+Context Precision Without Reference & 0,94275\\
+Context Relevance & 1,00000\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Context Precision Without Reference (0,94275) cho thấy các đoạn được mô hình chấm là hữu ích cho câu trả lời thường đứng cao trong kết quả truy xuất. Context Relevance đạt 1,00000 trên 30 bản được chấm: các đoạn trả về phù hợp với yêu cầu, nhưng để xác định có bỏ sót hướng dẫn cần thiết hay không, cần đối chiếu với tập đoạn chuẩn do chuyên gia xác nhận.
+
+Điểm Faithfulness cho thấy các nhận định trong 30 bản hợp lệ phần lớn có căn cứ từ dữ liệu được cung cấp. Response Relevancy thấp hơn: chỉ số này so sánh yêu cầu đầu vào với câu hỏi được tái dựng từ câu trả lời và chịu ảnh hưởng của cấu trúc hồ sơ dài. Bộ mẫu đã được dùng trong phát triển và chưa có danh sách bước xác minh chuẩn do chuyên gia thẩm định. Vì vậy, điểm số chưa cho biết chuyên viên có nhận đủ hướng dẫn hay tiết kiệm được bao nhiêu thời gian.
+
+Ca bị chặn minh họa một lỗi có ý nghĩa nghiệp vụ: Copilot diễn giải việc đổi danh mục so với giao dịch trước thành lần đầu tài khoản sử dụng danh mục. Sau khi sửa chỉ dẫn, nhóm chạy lại riêng ca này với cùng bằng chứng và tài liệu truy xuất. Bản mới phân biệt đúng hai tình huống và vượt kiểm tra ngay lần sinh đầu. Phép thử lại xác nhận bản sửa trên một ca; tỷ lệ của lượt đánh giá đầy đủ vẫn là 30/31.
+
+\subsection{Kiểm thử hệ thống và xử lý lỗi}
+Lượt chạy toàn bộ bộ kiểm thử \file{backend/tests} trên máy phát triển ghi nhận \textbf{275 ca đạt, 6 ca bỏ qua} và bốn cảnh báo của SQLAlchemy khi đọc lại định nghĩa chỉ mục. Sáu ca cần PostgreSQL riêng để kiểm tra truy xuất BM25, migration, quyền theo schema, khóa theo tài khoản và giám sát. Các ca dưới đây đã chạy qua API thử nghiệm hoặc qua bộ xử lý sự kiện dùng cơ sở dữ liệu SQLite tạm.
+
+\begin{itemize}
+\item \textbf{Kiểm tra đầu vào.} Với 16 biến thể đầu vào sai, gồm số tiền âm, vĩ độ ngoài miền và bản ghi chứa nhãn gian lận, API đều trả HTTP~422. Kiểm tra sau yêu cầu xác nhận cả bảng giao dịch lẫn bảng sự kiện chờ gửi đều rỗng.
+\item \textbf{Gửi lại và xung đột.} Gửi lại cùng mã và nội dung trả về giao dịch đã tiếp nhận, chỉ để lại một sự kiện chờ gửi. Đổi nội dung dưới cùng mã bị từ chối với HTTP~409. Khi hàng đợi đạt giới hạn, giao dịch mới nhận HTTP~503 trong khi yêu cầu gửi lại hợp lệ vẫn tra được kết quả cũ.
+\item \textbf{Lỗi truyền sự kiện và lỗi chấm điểm.} Khi broker chưa xác nhận gửi thành công, sự kiện vẫn ở trạng thái chờ trong outbox. Kiểm thử giao lại sự kiện kiểm tra số bản ghi sau xử lý để phát hiện tác động trùng. Giao dịch chấm điểm thất bại nhận trạng thái \texttt{unscored} và đi vào hàng đợi ngoại lệ.
+\item \textbf{Quyền xử lý và cập nhật đồng thời.} Thao tác thiếu quyền nhận HTTP~403, còn cập nhật dựa trên phiên bản hồ sơ cũ nhận HTTP~409. Trong ca chuyên viên đã đóng hồ sơ trước khi Copilot trả kết quả, bản tóm tắt vẫn được cập nhật và quyết định đã ghi được giữ nguyên.
+\end{itemize}
+
+Các kết quả trên xác nhận hành vi của các thành phần trong môi trường kiểm thử backend. Nhóm chưa có mã giao dịch kèm nhật ký để đối chiếu trọn chuỗi tiếp nhận, chấm điểm, mở hồ sơ và trả bản tóm tắt trên các dịch vụ chạy cùng nhau. Kịch bản Locust cho luồng chấm điểm được cấu hình gửi 20 giao dịch/giây trong 60 giây sau 5 giây khởi động. Phép đo cần đối chiếu với mục tiêu p95 tối đa 500~ms là thời gian từ lúc gửi yêu cầu đến lúc PostgreSQL ghi xong kết quả phân luồng. Phản hồi HTTP~202 chỉ xác nhận bước tiếp nhận. Trong lần lập báo cáo này, Docker Engine chưa chạy và chưa có tệp kết quả Locust để đối chiếu, nên chưa đủ bằng chứng xác nhận mục tiêu độ trễ hoặc khả năng chịu tải của bản triển khai.
+
+\textit{Nguồn đối chiếu trong kho dự án.} Cách chọn hồ sơ và kết quả chấm Copilot được ghi tại \file{docs/rag-real-test-dataset.md} và \file{docs/rag-evaluation.md}. Các tình huống lỗi có thể chạy lại trong \file{backend/tests}, đặc biệt ở các tệp \file{test_transactions.py}, \file{test_events.py}, \file{test_reliability.py} và \file{test_cases.py}.

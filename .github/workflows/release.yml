@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths-ignore:
       - docs/**
+      - final-report/**
       - README.md
       - contracts/*.md
       - .github/workflows/**
@@ -154,12 +155,11 @@ jobs:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_CI_SERVICE_ACCOUNT }}
       - uses: google-github-actions/setup-gcloud@v3
-      - name: Build and deploy Firebase Hosting
+      - name: Build Firebase Hosting frontend
         run: |
           set -euo pipefail
           npm ci --prefix frontend
           npm run build --prefix frontend
-          python deploy/deploy_firebase_hosting.py
       - name: Deploy immutable images and model to VM
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
@@ -183,7 +183,7 @@ jobs:
           fi
           test "$BASELINE_RELEASE_ID" = "$current"
           tar -czf release.tar.gz compose.yaml deploy/Caddyfile deploy/compose.gcp.yaml \
-            deploy/init_vm_env.py deploy/sync_openai_key.py deploy/vm-deploy.sh
+            deploy/init_vm_env.py deploy/sync_openai_key.py deploy/vm-deploy.sh deploy/smoke_hosting.sh
           gcloud compute scp release.tar.gz fraudtriage-demo:/tmp/release.tar.gz \
             --project="$GCP_PROJECT_ID" --zone=asia-southeast1-a \
             --tunnel-through-iap --quiet
@@ -202,3 +202,13 @@ jobs:
             > release.json
           gcloud storage cp release.json "$bucket/releases/$GITHUB_SHA.json"
           gcloud storage cp release.json "$bucket/champion.json"
+      - name: Publish Firebase Hosting
+        run: python deploy/deploy_firebase_hosting.py
+      - name: Smoke test Firebase Hosting
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: >-
+          gcloud compute ssh fraudtriage-demo
+          --project="$GCP_PROJECT_ID" --zone=asia-southeast1-a
+          --tunnel-through-iap --quiet
+          --command='sudo bash /opt/fraudtriage/deploy/smoke_hosting.sh'

@@ -9,10 +9,10 @@ from app.cases.models import Case
 from app.cases.service import Action, act, event_handler
 from app.core.broker import consume_once
 from app.core.config import Settings
-from app.core.db import Base, now
+from app.core.db import Base, Outbox, now
 from app.core.events import Event
 from app.main import create_app
-from app.monitoring import service
+from app.monitoring import router, service
 from app.monitoring.models import EvaluationRun, Feedback, LabelReview
 from app.monitoring.service import build_report, refresh_reports
 from fastapi.testclient import TestClient
@@ -268,5 +268,43 @@ def test_bearer_roles_and_session_csrf_cover_monitoring(context):
         "X-CSRF-Token": login["csrf_token"],
     }).status_code == 200
     assert client.post("/monitoring/refresh", headers={"X-CSRF-Token": login["csrf_token"]}).status_code == 403
+
+
+def test_quality_alerts_follow_weekly_reports_and_unpublished_cases_events(context, monkeypatch):
+    client, factory, _ = context
+    start = now()
+    checked_at = start
+    scoring_p95 = 501
+    monkeypatch.setattr(router, "now", lambda: checked_at)
+    monkeypatch.setattr(service, "build_report", lambda session, days, at: {
+        "generated_at": at.isoformat(), "predictions": 100 if days == 7 else 200,
+        "scoring_p95_ms": scoring_p95 if days == 7 else 700, "sample_hash": "test",
+    })
+    with factory.begin() as session:
+        session.add(Outbox(id="pending", event={}, created_at=start))
+        session.add(Outbox(id="sent", event={}, created_at=start - timedelta(hours=1),
+                           published_at=start))
+
+    refresh_reports(factory, at=checked_at)
+    assert client.get("/monitoring/quality").json()["alerts"] == []
+    checked_at += timedelta(minutes=5)
+    refresh_reports(factory, at=checked_at)
+    assert client.get("/monitoring/quality").json()["alerts"] == []
+    checked_at += timedelta(minutes=5)
+    refresh_reports(factory, at=checked_at)
+    assert client.get("/monitoring/quality?days=30").json()["alerts"] == [
+        "cases_outbox_stalled", "scoring_latency_high",
+    ]
+
+    checked_at += timedelta(minutes=15)
+    assert client.get("/monitoring/quality").json()["alerts"] == ["cases_outbox_stalled"]
+    refresh_reports(factory, at=checked_at)
+    assert client.get("/monitoring/quality").json()["alerts"] == ["cases_outbox_stalled"]
+    with factory.begin() as session:
+        session.get(Outbox, "pending").published_at = checked_at
+    scoring_p95 = 500
+    checked_at += timedelta(minutes=5)
+    refresh_reports(factory, at=checked_at)
+    assert client.get("/monitoring/quality?days=90").json()["alerts"] == []
 
 

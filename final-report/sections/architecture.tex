@@ -1,0 +1,61 @@
+\section{Kiến trúc và các lựa chọn thiết kế}
+\subsection{Kiến trúc tổng thể và các thành phần}
+\begin{figure*}[!t]
+\centering
+\begin{tikzpicture}[
+  card/.style={draw=black!48,fill=black!3,rounded corners=3pt,
+    text width=4.25cm,minimum height=2.5cm,inner xsep=3pt,
+    align=center,font=\small},
+  scoring/.style={card,draw=black!75,fill=black!10,line width=0.8pt},
+  link/.style={draw=black!80,line width=0.75pt},
+  event/.style={link,-{Latex[length=2.2mm]},dashed},
+  api/.style={link,{Latex[length=2.2mm]}-{Latex[length=2.2mm]}},
+  legend/.style={anchor=west,font=\footnotesize,align=left}
+]
+\node[card] (intake) at (0,0) {
+  \textbf{API tiếp nhận}\\[3pt]
+  Kiểm tra, lưu giao dịch\\và xác nhận tiếp nhận};
+\node[scoring] (score) at (5.45,0) {
+  \textbf{Dịch vụ chấm điểm}\\[3pt]
+  Tính điểm LightGBM và áp hai ngưỡng để xác định mức rủi ro};
+\node[card] (cases) at (10.9,0) {
+  \textbf{Dịch vụ hồ sơ}\\[3pt]
+  Mở hồ sơ theo kết quả phân luồng và ghi nhận quyết định};
+
+\node[card] (dashboard) at (5.45,-3.85) {
+  \textbf{Giao diện điều tra}\\[3pt]
+  Chuyên viên xem hồ sơ\\và ghi quyết định};
+\node[card] (copilot) at (10.9,-3.85) {
+  \textbf{Copilot}\\[3pt]
+  Truy xuất sổ tay điều tra và tạo bản tóm tắt có dẫn nguồn};
+
+\draw[event] (intake) -- (score);
+\draw[event] (score) -- (cases);
+\draw[api] ([xshift=-16mm]cases.south) -- ++(0,-3mm) -| (dashboard.north);
+\draw[event] ([xshift=-8mm]cases.south) --
+  node[midway,left,align=right,font=\footnotesize]{Yêu cầu\\tạo brief}
+  ([xshift=-8mm]copilot.north);
+\draw[event] ([xshift=4mm]copilot.north) --
+  node[midway,right,align=left,font=\footnotesize]{Kết quả\\brief}
+  ([xshift=4mm]cases.south);
+
+\draw[event] (-2,-3.60) -- (-1.27,-3.60)
+  node[legend] {Sự kiện qua RabbitMQ};
+\draw[api] (-2,-4.10) -- (-1.27,-4.10)
+  node[legend] {Tra cứu và cập nhật qua API};
+\node[fill=black!6,rounded corners=3pt,minimum width=15.35cm,
+  minimum height=0.75cm,align=center,font=\small] at (5.45,-5.75)
+  {\textbf{PostgreSQL}\quad Mỗi dịch vụ sở hữu schema và bảng sự kiện riêng};
+\end{tikzpicture}
+\caption{Luồng xử lý từ tiếp nhận giao dịch đến điều tra. Chuyên viên có thể xử lý hồ sơ trong khi Copilot tạo Case Brief.}
+\label{fig:architecture}
+\end{figure*}
+
+Hình~\ref{fig:architecture} mô tả bốn dịch vụ nghiệp vụ. API tiếp nhận kiểm tra và lưu giao dịch. Dịch vụ chấm điểm (\texttt{scoring-worker}) tính điểm bằng LightGBM, áp hai ngưỡng để xác định mức Low, Medium hoặc High rồi phát sự kiện kết quả. Dịch vụ hồ sơ (\texttt{case-service}) mở hồ sơ cho các giao dịch mức Medium và High, quản lý trạng thái hồ sơ và ghi nhận quyết định của chuyên viên qua giao diện điều tra. Khi cần bản tóm tắt, dịch vụ hồ sơ gửi yêu cầu đến Copilot và nhận lại kết quả có dẫn nguồn.
+
+\subsection{Các quyết định thiết kế quan trọng}
+\textbf{Trao đổi sự kiện qua RabbitMQ.} API xác nhận ngay sau khi lưu giao dịch để bên gửi có thể tiếp tục gửi yêu cầu trong lúc giao dịch chờ chấm điểm. Cách xử lý bất đồng bộ cho phép tăng số worker theo tải của từng hàng đợi. Đổi lại, kết quả đến sau phản hồi tiếp nhận nên giao diện cần hiển thị trạng thái chờ.
+
+\textbf{Tách chấm điểm khỏi Copilot.} Việc tạo bản tóm tắt phụ thuộc vào thời gian truy xuất tài liệu và phản hồi của mô hình ngôn ngữ. Hai tác vụ dùng hàng đợi riêng để chuyên viên có thể mở hồ sơ ngay khi có kết quả phân luồng, kể cả khi Copilot chậm hoặc gặp lỗi.
+
+\textbf{Lưu dữ liệu và sự kiện cùng nhau.} Bốn dịch vụ dùng chung PostgreSQL để đơn giản hóa vận hành, mỗi dịch vụ có quyền ghi trong schema riêng. Khi một thay đổi nghiệp vụ cần phát sự kiện, dịch vụ lưu thay đổi và bản ghi \textit{outbox} trong cùng một giao dịch PostgreSQL. Nếu RabbitMQ giao lại sự kiện, bên nhận đối chiếu mã sự kiện trong \textit{inbox} để tránh xử lý hai lần, chẳng hạn mở hai hồ sơ cho cùng một giao dịch.

@@ -8,8 +8,12 @@ const statuses = { pending: "Chờ xử lý", approved: "Đã xác nhận", reje
   disputed: "Cần làm rõ", submitted: "Đã xác nhận", completed: "Hoàn tất", superseded: "Đã có kết luận mới" };
 const sources = { investigation: "Kết quả điều tra", customer_verification: "Xác minh khách hàng",
   chargeback: "Đối soát / chargeback", other: "Nguồn khác" };
+const operationalAlerts = {
+  cases_outbox_stalled: "Outbox Cases tồn. Có sự kiện chờ gửi hơn 6 phút. Kiểm tra tiến trình gửi sự kiện và RabbitMQ.",
+  scoring_latency_high: "Độ trễ chấm điểm cao. Các báo cáo 7 ngày liên tiếp ghi nhận p95 trên 500 ms trong ít nhất 10 phút và có ít nhất 100 dự đoán.",
+};
 const view = { days: 7, tab: "fraud", page: 1, selected: null, latestLabel: null,
-  data: null, error: "", message: "", loading: false, request: 0 };
+  data: null, error: "", message: "", loading: false, request: 0, refreshTimer: null };
 
 function rate(metric) {
   if (!metric?.denominator) return "Chưa có đánh giá";
@@ -19,6 +23,7 @@ const card = (title, value, note="") => `<article class="quality-card"><span>${e
   <strong>${esc(value)}</strong>${note ? `<small>${esc(note)}</small>` : ""}</article>`;
 
 export function resetMonitoring() {
+  clearTimeout(view.refreshTimer);
   Object.assign(view, { selected: null, latestLabel: null, data: null, error: "", message: "", page: 1 });
   view.request++;
 }
@@ -44,6 +49,9 @@ export async function monitoring({ root, api, chrome, bindChrome, user, openCase
       ${view.error ? `<p class="error" role="alert">${esc(view.error)}</p>` : ""}
       ${view.message ? `<p class="success" role="status">${esc(view.message)}</p>` : ""}
       ${view.loading ? '<p role="status">Đang tải…</p>' : ""}
+      ${view.tab === "operations" && !view.error ? (view.data?.quality?.alerts || [])
+        .filter((id) => Object.hasOwn(operationalAlerts, id))
+        .map((id) => '<p class="error" role="alert">' + esc(operationalAlerts[id]) + '</p>').join("") : ""}
       ${d && Date.now()-Date.parse(d.generated_at) > (view.data.quality.refresh_interval_seconds*3+60)*1000
         ? '<p class="error">Báo cáo đã lâu chưa cập nhật. Kiểm tra tiến trình tổng hợp.</p>' : ""}
       ${renderTab(d)}
@@ -101,6 +109,7 @@ export async function monitoring({ root, api, chrome, bindChrome, user, openCase
 
   }
   async function load(clearError = true) {
+    clearTimeout(view.refreshTimer);
     const request = ++view.request;
     view.loading = true;
     if (clearError) view.error = "";
@@ -117,6 +126,11 @@ export async function monitoring({ root, api, chrome, bindChrome, user, openCase
     } catch (error) { if (request === view.request) view.error = error.message; }
     if (request !== view.request) return;
     view.loading = false; paint();
+    if (active() && view.tab === "operations") {
+      view.refreshTimer = setTimeout(() => {
+        if (active() && view.tab === "operations") load();
+      }, 30_000);
+    }
   }
   function renderTab(d) {
     const list = view.data?.list?.items || [];

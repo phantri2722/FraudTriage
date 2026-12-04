@@ -102,6 +102,29 @@ test("mobile monitoring displays unknown metrics without inventing zero percent"
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
+test("operations shows active alerts and clears them on refresh", async ({page}) => {
+  let alerts = ["cases_outbox_stalled", "scoring_latency_high"];
+  await page.clock.install();
+  await page.route("**/api/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/auth/me") return route.fulfill({json:{name:"alice",role:"analyst",csrf_token:"test"}});
+    if (path === "/api/cases") return route.fulfill({json:{items:[],total:0}});
+    if (path === "/api/monitoring/quality") {
+      return route.fulfill({json:{report:report(),outbox_pending:1,alerts,refresh_interval_seconds:300}});
+    }
+    return route.fulfill({status:404});
+  });
+  await page.goto("/");
+  await page.getByRole("button", {name:"Monitoring & Đánh giá"}).click();
+  await page.getByRole("tab", {name:"Vận hành"}).click();
+  const notices = page.getByRole("alert");
+  await expect(notices.filter({hasText:"Outbox Cases tồn"})).toBeVisible();
+  await expect(notices.filter({hasText:"Độ trễ chấm điểm cao"})).toBeVisible();
+  alerts = [];
+  await page.clock.runFor(31_000);
+  await expect(notices).toHaveCount(0);
+});
+
 test("analyst claims a Low audit and submits a conclusion without an evidence reference", async ({page}) => {
   const assignment = {id:"low-1",transaction_id:"low-1",status:"pending",assignee:null,
     version:1,probability:.01,result:{transaction:{amt:100,category:"shopping_net"}}};
