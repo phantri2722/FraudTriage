@@ -1,0 +1,1132 @@
+{
+  "tool": "Locust",
+  "started_utc": "2026-12-04T06:30:02.525017+00:00",
+  "warmup_seconds": 5,
+  "duration_seconds": 600,
+  "target_transactions_per_second": 20,
+  "actual_starts_per_second": 19.999987518441124,
+  "dispatch_lag_p95_ms": 1.2831339999877398,
+  "offered": 12000,
+  "started_in_window": 12000,
+  "http_status": {
+    "202": 12000
+  },
+  "accepted": 12000,
+  "scored": 12000,
+  "unscored": 0,
+  "pending": 0,
+  "within_500_ms": 11964,
+  "dispatch_to_postgres_commit_ms": {
+    "p50": 89.2985,
+    "p95": 126.9703,
+    "p99": 248.40202000000008
+  },
+  "dispatch_to_accepted_ms": {
+    "p50": 5.987,
+    "p95": 7.496099999999999,
+    "p99": 9.293080000000002
+  },
+  "accepted_to_postgres_commit_ms": {
+    "p50": 83.218,
+    "p95": 119.18249999999999,
+    "p99": 233.22033000000022
+  },
+  "accepted_to_publisher_confirm_ms": {
+    "p50": 50.065,
+    "p95": 76.11574999999999,
+    "p99": 87.71947000000002
+  },
+  "publisher_confirm_to_postgres_commit_ms": {
+    "p50": 32.2585,
+    "p95": 68.66994999999996,
+    "p99": 164.19298000000006
+  },
+  "per_five_seconds": [
+    {
+      "start_second": 0,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 99.684,
+        "p95": 146.02634999999998,
+        "p99": 155.78111000000004
+      }
+    },
+    {
+      "start_second": 5,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 89.09899999999999,
+        "p95": 118.2586,
+        "p99": 133.62033
+      }
+    },
+    {
+      "start_second": 10,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 88.7575,
+        "p95": 105.82429999999998,
+        "p99": 120.53191000000002
+      }
+    },
+    {
+      "start_second": 15,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 95.1475,
+        "p95": 123.97665,
+        "p99": 130.59587000000002
+      }
+    },
+    {
+      "start_second": 20,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 93.40899999999999,
+        "p95": 120.96879999999999,
+        "p99": 130.58873
+      }
+    },
+    {
+      "start_second": 25,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 86.804,
+        "p95": 102.8512,
+        "p99": 110.70659
+      }
+    },
+    {
+      "start_second": 30,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 84.4265,
+        "p95": 99.09475,
+        "p99": 102.74042000000001
+      }
+    },
+    {
+      "start_second": 35,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 88.64,
+        "p95": 109.9987,
+        "p99": 111.39910000000002
+      }
+    },
+    {
+      "start_second": 40,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 90.063,
+        "p95": 105.92544999999998,
+        "p99": 108.87926000000003
+      }
+    },
+    {
+      "start_second": 45,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 91.4405,
+        "p95": 112.99734999999993,
+        "p99": 146.72232000000002
+      }
+    },
+    {
+      "start_second": 50,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 85.6585,
+        "p95": 103.84379999999999,
+        "p99": 108.44976000000001
+      }
+    },
+    {
+      "start_second": 55,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 86.5055,
+        "p95": 107.40405,
+        "p99": 111.71425
+      }
+    },
+    {
+      "start_second": 60,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 86.479,
+        "p95": 102.11654999999999,
+        "p99": 107.49048
+      }
+    },
+    {
+      "start_second": 65,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 90.36699999999999,
+        "p95": 104.1993,
+        "p99": 108.52148000000001
+      }
+    },
+    {
+      "start_second": 70,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 95.415,
+        "p95": 127.11359999999999,
+        "p99": 134.34720000000002
+      }
+    },
+    {
+      "start_second": 75,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 86.93549999999999,
+        "p95": 106.95764999999999,
+        "p99": 111.80734000000002
+      }
+    },
+    {
+      "start_second": 80,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 86.3865,
+        "p95": 107.44109999999999,
+        "p99": 119.65122000000007
+      }
+    },
+    {
+      "start_second": 85,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 83.20349999999999,
+        "p95": 99.84864999999999,
+        "p99": 102.43234000000001
+      }
+    },
+    {
+      "start_second": 90,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 89.018,
+        "p95": 105.5909,
+        "p99": 106.99340000000001
+      }
+    },
+    {
+      "start_second": 95,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 87.8365,
+        "p95": 101.32469999999999,
+        "p99": 106.47229000000002
+      }
+    },
+    {
+      "start_second": 100,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 85.435,
+        "p95": 108.36725,
+        "p99": 124.25688000000005
+      }
+    },
+    {
+      "start_second": 105,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 85.48249999999999,
+        "p95": 98.0881,
+        "p99": 100.29543000000001
+      }
+    },
+    {
+      "start_second": 110,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 93.09450000000001,
+        "p95": 121.134,
+        "p99": 123.81736000000001
+      }
+    },
+    {
+      "start_second": 115,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 92.887,
+        "p95": 126.86079999999998,
+        "p99": 146.74741000000006
+      }
+    },
+    {
+      "start_second": 120,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 99.80799999999999,
+        "p95": 265.00534999999996,
+        "p99": 285.0729900000001
+      }
+    },
+    {
+      "start_second": 125,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 92.299,
+        "p95": 116.93949999999998,
+        "p99": 134.02369
+      }
+    },
+    {
+      "start_second": 130,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 93.985,
+        "p95": 210.52305,
+        "p99": 228.69651000000005
+      }
+    },
+    {
+      "start_second": 135,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 98.45949999999999,
+        "p95": 149.1887,
+        "p99": 168.76636000000002
+      }
+    },
+    {
+      "start_second": 140,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 89.0175,
+        "p95": 214.32989999999998,
+        "p99": 221.70377000000005
+      }
+    },
+    {
+      "start_second": 145,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 89.05199999999999,
+        "p95": 128.36664999999996,
+        "p99": 162.72032000000002
+      }
+    },
+    {
+      "start_second": 150,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 95.864,
+        "p95": 146.05929999999995,
+        "p99": 174.62668000000008
+      }
+    },
+    {
+      "start_second": 155,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 92.925,
+        "p95": 166.4763,
+        "p99": 185.85675000000003
+      }
+    },
+    {
+      "start_second": 160,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 95.4985,
+        "p95": 161.04279999999997,
+        "p99": 186.81395000000006
+      }
+    },
+    {
+      "start_second": 165,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 96.3245,
+        "p95": 239.4698,
+        "p99": 248.30003000000005
+      }
+    },
+    {
+      "start_second": 170,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 93.749,
+        "p95": 125.18485,
+        "p99": 133.13231000000007
+      }
+    },
+    {
+      "start_second": 175,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 91.1415,
+        "p95": 108.6262,
+        "p99": 109.44075000000001
+      }
+    },
+    {
+      "start_second": 180,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 90.66499999999999,
+        "p95": 106.6995,
+        "p99": 116.45935000000003
+      }
+    },
+    {
+      "start_second": 185,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 92.78,
+        "p95": 126.49384999999995,
+        "p99": 165.87772
+      }
+    },
+    {
+      "start_second": 190,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 89.40100000000001,
+        "p95": 106.93759999999999,
+        "p99": 118.12459000000003
+      }
+    },
+    {
+      "start_second": 195,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 95.744,
+        "p95": 170.1026,
+        "p99": 182.27085
+      }
+    },
+    {
+      "start_second": 200,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 99.38999999999999,
+        "p95": 173.20860000000002,
+        "p99": 179.98369000000002
+      }
+    },
+    {
+      "start_second": 205,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 83.632,
+        "p95": 104.01335,
+        "p99": 106.43474
+      }
+    },
+    {
+      "start_second": 210,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 85.3475,
+        "p95": 100.5652,
+        "p99": 103.78162
+      }
+    },
+    {
+      "start_second": 215,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 88.2325,
+        "p95": 106.20550000000001,
+        "p99": 110.24838000000001
+      }
+    },
+    {
+      "start_second": 220,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 87.8195,
+        "p95": 105.51180000000001,
+        "p99": 110.78114000000001
+      }
+    },
+    {
+      "start_second": 225,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 87.88300000000001,
+        "p95": 109.68014999999998,
+        "p99": 128.20138
+      }
+    },
+    {
+      "start_second": 230,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 95.29299999999999,
+        "p95": 111.5482,
+        "p99": 117.84129999999999
+      }
+    },
+    {
+      "start_second": 235,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 97.303,
+        "p95": 170.8161,
+        "p99": 176.92939000000007
+      }
+    },
+    {
+      "start_second": 240,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 150.207,
+        "p95": 345.27494999999993,
+        "p99": 355.7825
+      }
+    },
+    {
+      "start_second": 245,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 90.4995,
+        "p95": 204.55194999999998,
+        "p99": 217.0287
+      }
+    },
+    {
+      "start_second": 250,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 90.1745,
+        "p95": 154.64104999999998,
+        "p99": 175.54982
+      }
+    },
+    {
+      "start_second": 255,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 455.42150000000004,
+        "p95": 674.54515,
+        "p99": 690.5381800000001
+      }
+    },
+    {
+      "start_second": 260,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 93.62299999999999,
+        "p95": 143.17865,
+        "p99": 152.52763000000004
+      }
+    },
+    {
+      "start_second": 265,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 84.86449999999999,
+        "p95": 102.5155,
+        "p99": 112.22147000000001
+      }
+    },
+    {
+      "start_second": 270,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 91.2055,
+        "p95": 163.91374999999996,
+        "p99": 174.98882000000003
+      }
+    },
+    {
+      "start_second": 275,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 89.6755,
+        "p95": 140.7073,
+        "p99": 162.07727000000003
+      }
+    },
+    {
+      "start_second": 280,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 91.6645,
+        "p95": 129.49059999999994,
+        "p99": 174.99537000000007
+      }
+    },
+    {
+      "start_second": 285,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 91.8055,
+        "p95": 113.45464999999999,
+        "p99": 123.88469000000006
+      }
+    },
+    {
+      "start_second": 290,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 90.4305,
+        "p95": 105.85844999999999,
+        "p99": 110.33342000000002
+      }
+    },
+    {
+      "start_second": 295,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 89.395,
+        "p95": 107.4238,
+        "p99": 109.46235
+      }
+    },
+    {
+      "start_second": 300,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 88.52449999999999,
+        "p95": 110.42344999999999,
+        "p99": 117.03040000000006
+      }
+    },
+    {
+      "start_second": 305,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 86.18299999999999,
+        "p95": 100.35255000000001,
+        "p99": 103.29233
+      }
+    },
+    {
+      "start_second": 310,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 87.9725,
+        "p95": 101.83215000000001,
+        "p99": 104.30289000000002
+      }
+    },
+    {
+      "start_second": 315,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 85.42099999999999,
+        "p95": 106.8316,
+        "p99": 113.31632000000003
+      }
+    },
+    {
+      "start_second": 320,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 94.23649999999999,
+        "p95": 121.58694999999997,
+        "p99": 157.84335000000002
+      }
+    },
+    {
+      "start_second": 325,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 86.88999999999999,
+        "p95": 107.54160000000002,
+        "p99": 115.79483000000002
+      }
+    },
+    {
+      "start_second": 330,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 103.1615,
+        "p95": 292.87489999999997,
+        "p99": 316.66089
+      }
+    },
+    {
+      "start_second": 335,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 94.5505,
+        "p95": 204.83945000000003,
+        "p99": 210.60645000000002
+      }
+    },
+    {
+      "start_second": 340,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 92.31899999999999,
+        "p95": 128.15664999999998,
+        "p99": 149.16558999999998
+      }
+    },
+    {
+      "start_second": 345,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 84.4965,
+        "p95": 117.7389,
+        "p99": 125.85669999999999
+      }
+    },
+    {
+      "start_second": 350,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 93.487,
+        "p95": 110.73044999999999,
+        "p99": 119.35367000000002
+      }
+    },
+    {
+      "start_second": 355,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 89.2175,
+        "p95": 108.84445,
+        "p99": 133.9349500000001
+      }
+    },
+    {
+      "start_second": 360,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 87.709,
+        "p95": 102.61195000000001,
+        "p99": 106.77
+      }
+    },
+    {
+      "start_second": 365,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 88.22899999999998,
+        "p95": 104.00375000000001,
+        "p99": 115.11493
+      }
+    },
+    {
+      "start_second": 370,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 87.5325,
+        "p95": 104.91850000000001,
+        "p99": 113.67776000000005
+      }
+    },
+    {
+      "start_second": 375,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 83.5395,
+        "p95": 99.6468,
+        "p99": 104.23301
+      }
+    },
+    {
+      "start_second": 380,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 86.74549999999999,
+        "p95": 104.08574999999999,
+        "p99": 104.96979999999999
+      }
+    },
+    {
+      "start_second": 385,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 85.6625,
+        "p95": 123.15814999999998,
+        "p99": 139.30677000000006
+      }
+    },
+    {
+      "start_second": 390,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 89.87549999999999,
+        "p95": 128.59385,
+        "p99": 144.24296000000004
+      }
+    },
+    {
+      "start_second": 395,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 86.75099999999999,
+        "p95": 100.11030000000001,
+        "p99": 104.86297
+      }
+    },
+    {
+      "start_second": 400,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 84.17750000000001,
+        "p95": 101.9174,
+        "p99": 105.81274
+      }
+    },
+    {
+      "start_second": 405,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 89.503,
+        "p95": 105.0734,
+        "p99": 109.93681000000001
+      }
+    },
+    {
+      "start_second": 410,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 88.6965,
+        "p95": 101.90765,
+        "p99": 106.75116999999999
+      }
+    },
+    {
+      "start_second": 415,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 88.57499999999999,
+        "p95": 102.79469999999999,
+        "p99": 105.51226000000001
+      }
+    },
+    {
+      "start_second": 420,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 86.95400000000001,
+        "p95": 108.00365,
+        "p99": 119.48346000000002
+      }
+    },
+    {
+      "start_second": 425,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 82.316,
+        "p95": 100.56765,
+        "p99": 104.58447000000002
+      }
+    },
+    {
+      "start_second": 430,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 85.0655,
+        "p95": 101.4752,
+        "p99": 106.28608000000001
+      }
+    },
+    {
+      "start_second": 435,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 91.078,
+        "p95": 153.53244999999998,
+        "p99": 174.72487000000004
+      }
+    },
+    {
+      "start_second": 440,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 87.0385,
+        "p95": 107.9918,
+        "p99": 115.79795000000003
+      }
+    },
+    {
+      "start_second": 445,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 87.529,
+        "p95": 110.94909999999999,
+        "p99": 114.27701000000002
+      }
+    },
+    {
+      "start_second": 450,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 89.734,
+        "p95": 115.19525,
+        "p99": 125.23972000000002
+      }
+    },
+    {
+      "start_second": 455,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 87.526,
+        "p95": 99.5615,
+        "p99": 102.44619000000002
+      }
+    },
+    {
+      "start_second": 460,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 85.928,
+        "p95": 100.74274999999999,
+        "p99": 103.61124000000002
+      }
+    },
+    {
+      "start_second": 465,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 88.0095,
+        "p95": 107.94735000000001,
+        "p99": 116.96942
+      }
+    },
+    {
+      "start_second": 470,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 88.2635,
+        "p95": 101.97659999999999,
+        "p99": 105.70929000000002
+      }
+    },
+    {
+      "start_second": 475,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 84.1825,
+        "p95": 107.71435,
+        "p99": 113.42865
+      }
+    },
+    {
+      "start_second": 480,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 88.36349999999999,
+        "p95": 108.43799999999999,
+        "p99": 133.05055000000004
+      }
+    },
+    {
+      "start_second": 485,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 85.95,
+        "p95": 102.9439,
+        "p99": 105.51299
+      }
+    },
+    {
+      "start_second": 490,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 85.49200000000002,
+        "p95": 100.86699999999999,
+        "p99": 109.14408
+      }
+    },
+    {
+      "start_second": 495,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 87.2915,
+        "p95": 102.42489999999998,
+        "p99": 104.93556
+      }
+    },
+    {
+      "start_second": 500,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 86.01849999999999,
+        "p95": 104.11744999999999,
+        "p99": 106.21031000000004
+      }
+    },
+    {
+      "start_second": 505,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 83.783,
+        "p95": 99.74875,
+        "p99": 103.49772000000002
+      }
+    },
+    {
+      "start_second": 510,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 88.1545,
+        "p95": 108.8146,
+        "p99": 116.14878999999999
+      }
+    },
+    {
+      "start_second": 515,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 84.426,
+        "p95": 100.3142,
+        "p99": 100.76251000000003
+      }
+    },
+    {
+      "start_second": 520,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 85.6815,
+        "p95": 116.42009999999999,
+        "p99": 164.56816000000006
+      }
+    },
+    {
+      "start_second": 525,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 93.369,
+        "p95": 115.16489999999999,
+        "p99": 129.90795000000006
+      }
+    },
+    {
+      "start_second": 530,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 92.23849999999999,
+        "p95": 107.54339999999999,
+        "p99": 115.03561
+      }
+    },
+    {
+      "start_second": 535,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 88.152,
+        "p95": 110.4344,
+        "p99": 116.27053000000001
+      }
+    },
+    {
+      "start_second": 540,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 83.5245,
+        "p95": 98.9891,
+        "p99": 102.80885000000002
+      }
+    },
+    {
+      "start_second": 545,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 88.416,
+        "p95": 102.59875000000001,
+        "p99": 106.96493
+      }
+    },
+    {
+      "start_second": 550,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 97.7,
+        "p95": 112.25475,
+        "p99": 117.25134000000001
+      }
+    },
+    {
+      "start_second": 555,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 84.24350000000001,
+        "p95": 104.9277,
+        "p99": 108.06487000000003
+      }
+    },
+    {
+      "start_second": 560,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 86.207,
+        "p95": 106.7616,
+        "p99": 111.69234
+      }
+    },
+    {
+      "start_second": 565,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 91.388,
+        "p95": 148.0692,
+        "p99": 184.55623
+      }
+    },
+    {
+      "start_second": 570,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 87.20400000000001,
+        "p95": 117.2747,
+        "p99": 135.89212
+      }
+    },
+    {
+      "start_second": 575,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 87.893,
+        "p95": 129.4304,
+        "p99": 139.14928000000003
+      }
+    },
+    {
+      "start_second": 580,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 86.6735,
+        "p95": 104.23944999999999,
+        "p99": 106.75753000000002
+      }
+    },
+    {
+      "start_second": 585,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 86.97800000000001,
+        "p95": 103.9921,
+        "p99": 110.54302000000001
+      }
+    },
+    {
+      "start_second": 590,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 85.0925,
+        "p95": 99.4806,
+        "p99": 103.50581000000003
+      }
+    },
+    {
+      "start_second": 595,
+      "count": 100,
+      "dispatch_to_postgres_commit_ms": {
+        "p50": 89.19300000000001,
+        "p95": 117.47559999999999,
+        "p99": 123.84476000000004
+      }
+    }
+  ],
+  "model_version": [
+    "lightgbm-recall-3b87bb0adeb7"
+  ],
+  "routing_version": [
+    "validation-q96-q995-3b87bb0adeb7"
+  ]
+}
