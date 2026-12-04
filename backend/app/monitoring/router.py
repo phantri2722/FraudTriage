@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -132,14 +133,27 @@ def quality(request: Request, user: Principal = Depends(principal),
         raise HTTPException(422, "Supported windows: 7, 30 or 90 days")
     with request.app.state.factory() as session:
         row = session.get(EvaluationRun, f"latest-{days}")
-        pending = session.scalar(select(func.count()).select_from(Outbox).where(
-            Outbox.published_at.is_(None)))
+        pending, oldest = session.execute(
+            select(func.count(), func.min(Outbox.created_at)).where(Outbox.published_at.is_(None))
+        ).one()
+        checked_at = now()
+        interval = request.app.state.config.monitoring_interval_seconds
+        alerts = []
+        # One message past the 60-second threshold for five minutes is sufficient.
+        if oldest and checked_at - oldest.replace(tzinfo=oldest.tzinfo or UTC) > timedelta(minutes=6):
+            alerts.append("cases_outbox_stalled")
+        weekly = row if days == 7 else session.get(EvaluationRun, "latest-7")
+        if weekly and (since := weekly.data.get("scoring_high_since")):
+            generated_at = datetime.fromisoformat(weekly.data["generated_at"])
+            if (checked_at - generated_at <= timedelta(seconds=2 * interval)
+                    and generated_at - datetime.fromisoformat(since) >= timedelta(minutes=10)):
+                alerts.append("scoring_latency_high")
         judge = session.scalar(select(EvaluationRun).where(
             EvaluationRun.data["kind"].as_string() == "production-rag-judge"
         ).order_by(EvaluationRun.data["generated_at"].as_string().desc()).limit(1))
-        return {"report": row.data if row else None, "outbox_pending": pending,
+        return {"report": row.data if row else None, "outbox_pending": pending, "alerts": alerts,
                 "judge": {key: judge.data.get(key) for key in (
                     "summary", "generated_at", "identity", "judge_error_count", "capture_error_count")}
                     if judge else None,
-                "server_time": now().isoformat(),
-                "refresh_interval_seconds": request.app.state.config.monitoring_interval_seconds}
+                "server_time": checked_at.isoformat(),
+                "refresh_interval_seconds": interval}
